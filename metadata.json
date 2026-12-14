@@ -1,0 +1,6 @@
+{
+  "name": "Google",
+  "description": "An iOS-style Google PWA with an interactive Home Screen launcher, List folder, and dynamic 99-item numbered lists.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

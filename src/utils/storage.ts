@@ -1,0 +1,569 @@
+import {
+  DEFAULT_NOTES,
+  DEFAULT_SCREENSHOT_PATH,
+  OBJECTS_LIST_NOTE,
+} from '../data/defaultNotes';
+import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
+import {
+  type CalculatorSettings,
+  type CalendarClockOverride,
+  type HotspotCalibration,
+  type LockScreenSettings,
+  type NoteItem,
+  type SearchLogItem,
+  type SearchSettings,
+} from '../types';
+
+export const GOOGLE_SEARCH_BASE_URL =
+  'https://www.google.com/search?sca_esv=77ddc474763eb8ac&output=search&tbm=isch&tbo=u&sa=X&ved=2ahUKEwjPqqPgkbyYAxW8SGwGHUw_FDcQ0tQDKAF6BAgBEAQ';
+
+export const GOOGLE_WEBHP_BASE_URL =
+  'https://www.google.com/webhp?sca_esv=77ddc474763eb8ac&output=search&tbm=isch&tbo=u&sa=X&ved=2ahUKEwjPqqPgkbyYAxW8SGwGHUw_FDcQ0tQDKAF6BAgBEAQ';
+
+export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
+  notificationTitle: 'Google Images',
+  notificationDelayMs: 1200,
+  silentNotification: true,
+  ntfyTopic: '',
+  webhookUrl: '',
+  redirectMode: 'search',
+  customBaseUrl: GOOGLE_SEARCH_BASE_URL,
+  safariBarMode: 'auto',
+  regionLabel: 'Singapore',
+};
+
+export function buildImageSearchUrl(
+  query: string,
+  settings: SearchSettings,
+  isWebTab = false,
+): string {
+  const trimmed = query.trim();
+  if (isWebTab) {
+    return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
+  }
+
+  let base = GOOGLE_SEARCH_BASE_URL;
+  if (settings.redirectMode === 'webhp') {
+    base = GOOGLE_WEBHP_BASE_URL;
+  } else if (
+    settings.redirectMode === 'custom' &&
+    settings.customBaseUrl.trim()
+  ) {
+    base = settings.customBaseUrl.trim();
+  }
+
+  const separator = base.includes('?') ? '&' : '?';
+  return `${base}${separator}q=${encodeURIComponent(trimmed)}`;
+}
+
+export const DEFAULT_CALCULATOR_SETTINGS: CalculatorSettings = {
+  notifyEnabled: true,
+  ntfyTopic: 'calc-peek-194277',
+  forceOnEquals: true,
+  fixedSecretNumber: null,
+};
+
+export const DEFAULT_LOCK_SCREEN_SETTINGS: LockScreenSettings = {
+  unlockMode: 'two-attempt',
+  fixedPasscode: '',
+  silentNotif: true,
+  notifDelayMs: 0,
+  webhookUrl: '',
+  statusBarMode: 'auto',
+  islandMode: 'auto',
+  wallpaperPreset: 'starry',
+  customWallpaper: '',
+  recordedCode: '',
+};
+
+const NOTES_KEY = 'notes_pwa_list_notes_v1';
+const CALIBRATION_KEY = 'notes_pwa_hotspot_calibration_v1';
+const HOTSPOTS_KEY = 'notes_pwa_hotspots_v1';
+const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
+const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
+const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
+const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
+const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
+const BADGE_SIZE_MIGRATED_KEY = 'notes_pwa_badge_size_v2';
+const HOTSPOTS_GRID_MIGRATED_KEY = 'notes_pwa_hotspots_grid_v6';
+const CALIBRATION_RESET_KEY = 'notes_pwa_calibration_reset_v4';
+const BADGE_POS_MIGRATED_KEY = 'notes_pwa_badge_pos_v6';
+const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
+
+const DB_NAME = 'notes_pwa_assets_db';
+const STORE_NAME = 'assets';
+const SCREENSHOT_RECORD_KEY = 'homescreen_screenshot';
+
+export const DEFAULT_CALIBRATION: HotspotCalibration = {
+  offsetX: 0,
+  offsetY: 0,
+  scaleX: 1,
+  scaleY: 1,
+  hitboxPadding: 0,
+  individual: {},
+};
+
+export function loadHotspots(): HomeHotspot[] {
+  try {
+    const raw = localStorage.getItem(HOTSPOTS_KEY);
+    if (!raw) return HOME_HOTSPOTS;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      let changed = false;
+      // Ensure core newly added hotspots (calculator, dock-lock) are seamlessly merged
+      const existingIds = new Set(parsed.map((h: HomeHotspot) => h.id));
+      const missing = HOME_HOTSPOTS.filter((h) => !existingIds.has(h.id));
+      let result: HomeHotspot[] =
+        missing.length > 0 ? [...parsed, ...missing] : parsed;
+      if (missing.length > 0) changed = true;
+
+      // Ensure google hotspot is mapped to search on row 4 col 1
+      const g = result.find((h) => h.id === 'google');
+      if (g && (g.action.type !== 'search' || g.leftPct > 10)) {
+        result = result.map((h) => {
+          if (h.id === 'google') {
+            return {
+              ...h,
+              label: 'Google (Search)',
+              leftPct: 7.55,
+              topPct: 44.74,
+              widthPct: 15.92,
+              heightPct: 7.32,
+              action: {type: 'search'},
+            };
+          }
+          return h;
+        });
+        changed = true;
+      }
+
+      // If app-store or facebook are missing, sync from HOME_HOTSPOTS
+      const hasAppStore = result.some((h) => h.id === 'app-store');
+      const hasFacebook = result.some((h) => h.id === 'facebook');
+      if (!hasAppStore || !hasFacebook) {
+        const missingDefs = HOME_HOTSPOTS.filter(
+          (dh) => !result.some((rh) => rh.id === dh.id),
+        );
+        if (missingDefs.length > 0) {
+          result = [...result, ...missingDefs];
+          changed = true;
+        }
+      }
+
+      // Ensure removed targets (reddit, dock-safari, music) are pruned from saved storage
+      if (
+        result.some(
+          (h) =>
+            h.id === 'reddit' || h.id === 'dock-safari' || h.id === 'music',
+        )
+      ) {
+        result = result.filter(
+          (h) =>
+            h.id !== 'reddit' && h.id !== 'dock-safari' && h.id !== 'music',
+        );
+        changed = true;
+      }
+
+      // Sync all app icons, labels, actions, and notification bubbles to the Screenshot_2026-12-14 layout
+      if (!localStorage.getItem(HOTSPOTS_GRID_MIGRATED_KEY)) {
+        localStorage.setItem(HOTSPOTS_GRID_MIGRATED_KEY, '1');
+        localStorage.setItem(BADGE_SIZE_MIGRATED_KEY, '1');
+        result = HOME_HOTSPOTS;
+        changed = true;
+      }
+
+      if (changed) {
+        saveHotspots(result);
+      }
+      return result;
+    }
+  } catch {
+    // Fallback to defaults if storage is corrupt or blocked
+  }
+  return HOME_HOTSPOTS;
+}
+
+export function saveHotspots(hotspots: HomeHotspot[]): void {
+  try {
+    localStorage.setItem(HOTSPOTS_KEY, JSON.stringify(hotspots));
+  } catch {
+    // Ignore errors
+  }
+}
+
+export function loadCalculatorSettings(): CalculatorSettings {
+  try {
+    const raw = localStorage.getItem(CALCULATOR_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        notifyEnabled:
+          typeof parsed.notifyEnabled === 'boolean'
+            ? parsed.notifyEnabled
+            : DEFAULT_CALCULATOR_SETTINGS.notifyEnabled,
+        ntfyTopic:
+          typeof parsed.ntfyTopic === 'string'
+            ? parsed.ntfyTopic
+            : DEFAULT_CALCULATOR_SETTINGS.ntfyTopic,
+        forceOnEquals:
+          typeof parsed.forceOnEquals === 'boolean'
+            ? parsed.forceOnEquals
+            : DEFAULT_CALCULATOR_SETTINGS.forceOnEquals,
+        fixedSecretNumber:
+          typeof parsed.fixedSecretNumber === 'number'
+            ? parsed.fixedSecretNumber
+            : null,
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_CALCULATOR_SETTINGS;
+}
+
+export function saveCalculatorSettings(settings: CalculatorSettings): void {
+  try {
+    localStorage.setItem(CALCULATOR_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadLockScreenSettings(): LockScreenSettings {
+  try {
+    const raw = localStorage.getItem(LOCK_SCREEN_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {...DEFAULT_LOCK_SCREEN_SETTINGS, ...parsed};
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_LOCK_SCREEN_SETTINGS;
+}
+
+export function saveLockScreenSettings(settings: LockScreenSettings): void {
+  try {
+    localStorage.setItem(LOCK_SCREEN_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadSearchSettings(): SearchSettings {
+  try {
+    const raw = localStorage.getItem(SEARCH_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {...DEFAULT_SEARCH_SETTINGS, ...parsed};
+    }
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_SEARCH_SETTINGS;
+}
+
+export function saveSearchSettings(settings: SearchSettings): void {
+  try {
+    localStorage.setItem(SEARCH_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadSearchLog(): SearchLogItem[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_LOG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+  return [];
+}
+
+export function saveSearchLog(items: SearchLogItem[]): void {
+  try {
+    localStorage.setItem(SEARCH_LOG_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadCalendarClockOverride(): CalendarClockOverride | null {
+  try {
+    const raw = localStorage.getItem(CALENDAR_CLOCK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.day === 'number' &&
+      typeof parsed.month === 'number' &&
+      parsed.month >= 1 &&
+      parsed.month <= 12 &&
+      parsed.day >= 1 &&
+      parsed.day <= 31
+    ) {
+      return {day: parsed.day, month: parsed.month};
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+export function saveCalendarClockOverride(
+  override: CalendarClockOverride | null,
+): void {
+  try {
+    if (override) {
+      localStorage.setItem(CALENDAR_CLOCK_KEY, JSON.stringify(override));
+    } else {
+      localStorage.removeItem(CALENDAR_CLOCK_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+
+
+const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
+
+export function loadNotes(): NoteItem[] {
+  try {
+    const raw = localStorage.getItem(NOTES_KEY);
+    if (!raw) {
+      localStorage.setItem(NOTES_KEY, JSON.stringify(DEFAULT_NOTES));
+      localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
+      return DEFAULT_NOTES;
+    }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      if (!localStorage.getItem(OBJECTS_NOTE_MIGRATED_KEY)) {
+        localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
+        if (!parsed.some((n: NoteItem) => n.id === OBJECTS_LIST_NOTE.id)) {
+          const updated = [OBJECTS_LIST_NOTE, ...parsed];
+          saveNotes(updated);
+          return updated;
+        }
+      }
+      return parsed;
+    }
+  } catch {
+    // Fallback to defaults if storage is corrupt or blocked
+  }
+  return DEFAULT_NOTES;
+}
+
+export function saveNotes(notes: NoteItem[]): void {
+  try {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function loadCalibration(): HotspotCalibration {
+  try {
+    if (!localStorage.getItem(CALIBRATION_RESET_KEY)) {
+      localStorage.setItem(CALIBRATION_RESET_KEY, '1');
+      localStorage.setItem(BADGE_POS_MIGRATED_KEY, '1');
+      saveCalibration(DEFAULT_CALIBRATION);
+      return DEFAULT_CALIBRATION;
+    }
+    const raw = localStorage.getItem(CALIBRATION_KEY);
+    if (!raw) {
+      localStorage.setItem(BADGE_POS_MIGRATED_KEY, '1');
+      return DEFAULT_CALIBRATION;
+    }
+    const parsed = JSON.parse(raw);
+    const individual =
+      typeof parsed.individual === 'object' && parsed.individual !== null
+        ? {...parsed.individual}
+        : {};
+    let migratedBadges = false;
+    if (!localStorage.getItem(BADGE_POS_MIGRATED_KEY)) {
+      localStorage.setItem(BADGE_POS_MIGRATED_KEY, '1');
+      delete individual['notif-bubble-1'];
+      delete individual['notif-bubble-2'];
+      delete individual['notif-bubble-3'];
+      delete individual['notif-bubble-4'];
+      delete individual['notif-bubble-5'];
+      migratedBadges = true;
+    }
+    const result: HotspotCalibration = {
+      offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
+      offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
+      scaleX: typeof parsed.scaleX === 'number' ? parsed.scaleX : 1,
+      scaleY: typeof parsed.scaleY === 'number' ? parsed.scaleY : 1,
+      hitboxPadding: typeof parsed.hitboxPadding === 'number' ? parsed.hitboxPadding : 0,
+      individual,
+    };
+    if (migratedBadges) {
+      saveCalibration(result);
+    }
+    return result;
+  } catch {
+    return DEFAULT_CALIBRATION;
+  }
+}
+
+export function saveCalibration(cal: HotspotCalibration): void {
+  try {
+    localStorage.setItem(CALIBRATION_KEY, JSON.stringify(cal));
+  } catch {
+    // Ignore errors
+  }
+}
+
+const FOLDER_TITLE_KEY = 'notes_pwa_folder_title_v1';
+
+export function loadFolderTitle(): string {
+  try {
+    const val = localStorage.getItem(FOLDER_TITLE_KEY);
+    if (val && val.trim().length > 0) return val.trim();
+  } catch {
+    // Ignore
+  }
+  return 'List';
+}
+
+export function saveFolderTitle(title: string): void {
+  try {
+    localStorage.setItem(FOLDER_TITLE_KEY, title.trim() || 'List');
+  } catch {
+    // Ignore
+  }
+}
+
+const TIMESTAMP_HEADER_KEY = 'notes_pwa_timestamp_header_v1';
+
+export function loadTimestampHeaderText(): string {
+  try {
+    const val = localStorage.getItem(TIMESTAMP_HEADER_KEY);
+    if (typeof val === 'string') return val;
+  } catch {
+    // Ignore
+  }
+  return '';
+}
+
+export function saveTimestampHeaderText(text: string): void {
+  try {
+    localStorage.setItem(TIMESTAMP_HEADER_KEY, text);
+  } catch {
+    // Ignore
+  }
+}
+
+function openAssetsDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function loadHomeScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    const result = await new Promise<string | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (result) {
+      if (
+        result.includes('image_4993b619.png') ||
+        result.includes('image_1e170f53.png') ||
+        result.includes('image_c8059523.png') ||
+        result.includes('image_fa082bbb.png') ||
+        result.includes('image_2c00ad21.png')
+      ) {
+        return DEFAULT_SCREENSHOT_PATH;
+      }
+      return result;
+    }
+  } catch {
+    // Try localStorage fallback
+  }
+
+  try {
+    const fallback = localStorage.getItem(SCREENSHOT_FALLBACK_KEY);
+    if (fallback) {
+      if (
+        fallback.includes('image_4993b619.png') ||
+        fallback.includes('image_1e170f53.png') ||
+        fallback.includes('image_c8059523.png') ||
+        fallback.includes('image_fa082bbb.png') ||
+        fallback.includes('image_2c00ad21.png')
+      ) {
+        return DEFAULT_SCREENSHOT_PATH;
+      }
+      return fallback;
+    }
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_SCREENSHOT_PATH;
+}
+
+export async function saveHomeScreenshot(dataUrl: string): Promise<void> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(dataUrl, SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return;
+  } catch {
+    // Fallback to localStorage for smaller images
+    try {
+      localStorage.setItem(SCREENSHOT_FALLBACK_KEY, dataUrl);
+    } catch {
+      throw new Error('Could not store screenshot locally (storage quota exceeded).');
+    }
+  }
+}
+
+export async function resetHomeScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+
+  try {
+    localStorage.removeItem(SCREENSHOT_FALLBACK_KEY);
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_SCREENSHOT_PATH;
+}

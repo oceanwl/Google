@@ -1,11 +1,17 @@
-<div align="center">
+# Notes iOS PWA
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+An iOS-compatible Progressive Web App configured for static hosting on GitHub Pages.
 
-  <h1>Built with AI Studio</h2>
+## Deploy to GitHub Pages
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+1. Push this repository to GitHub on the `main` (or `master`) branch.
+2. In your GitHub repository, go to **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**.
+4. The included `.github/workflows/deploy.yml` workflow will build `dist/` and publish the site automatically.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Install on iPhone / iPad (iOS Safari)
 
-</div>
+1. Open your published `https://<username>.github.io/<repo>/` URL in **Safari** on iOS.
+2. Tap the **Share** button in Safari's toolbar.
+3. Select **Add to Home Screen**, then tap **Add**.
+4. Launch the **Notes** icon from your iPhone Home Screen to run full-screen offline.

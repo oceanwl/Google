@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-height: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "DM Sans", "Plus Jakarta Sans", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    overscroll-behavior: none;
+  }
+
+  /* Prevent bottom chin gap on iOS standalone PWAs and full-screen web apps */
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html,
+    body,
+    #root {
+      height: 100vh;
+      min-height: 100vh;
+    }
+  }
+}
+
+.font-display {
+  font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes iosShake {
+  0%, 100% { transform: translateX(0); }
+  14% { transform: translateX(-18px); }
+  28% { transform: translateX(16px); }
+  44% { transform: translateX(-13px); }
+  60% { transform: translateX(10px); }
+  76% { transform: translateX(-6px); }
+  90% { transform: translateX(3px); }
+}
+
+.animate-ios-shake {
+  animation: iosShake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes lockScreenFadeAway {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+
+.animate-lock-fade-away {
+  animation: lockScreenFadeAway 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes appLaunchSubtle {
+  0% {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-app-enter {
+  animation: appLaunchSubtle 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@keyframes appDismissSubtle {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.animate-app-exit {
+  animation: appDismissSubtle 260ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes homeFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-home-fade-out {
+  animation: homeFadeOut 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  will-change: opacity;
+}
+
+@keyframes slideInLeft {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-left {
+  animation: slideInLeft 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  will-change: transform;
+}
