@@ -3,6 +3,7 @@ import {
   DEFAULT_SCREENSHOT_PATH,
   OBJECTS_LIST_NOTE,
 } from '../data/defaultNotes';
+import {DEFAULT_PHOTO_FOLDERS} from '../data/defaultPhotos';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import {
   type CalculatorSettings,
@@ -10,6 +11,7 @@ import {
   type HotspotCalibration,
   type LockScreenSettings,
   type NoteItem,
+  type PhotoFolder,
   type SearchLogItem,
   type SearchSettings,
 } from '../types';
@@ -85,10 +87,32 @@ const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
 const SEARCH_LOG_KEY = 'notes_pwa_search_log_v1';
 const BADGE_SIZE_MIGRATED_KEY = 'notes_pwa_badge_size_v2';
-const HOTSPOTS_GRID_MIGRATED_KEY = 'notes_pwa_hotspots_grid_v6';
+const HOTSPOTS_GRID_MIGRATED_KEY = 'notes_pwa_hotspots_grid_v7';
 const CALIBRATION_RESET_KEY = 'notes_pwa_calibration_reset_v4';
 const BADGE_POS_MIGRATED_KEY = 'notes_pwa_badge_pos_v6';
 const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
+const AC_CLEARS_LOCK_BADGES_KEY = 'notes_pwa_ac_clears_lock_badges_v1';
+const ACTIVE_PHOTO_FOLDER_KEY = 'notes_pwa_active_photo_folder_v1';
+
+export function loadAcClearsLockBadges(): boolean {
+  try {
+    const raw = localStorage.getItem(AC_CLEARS_LOCK_BADGES_KEY);
+    if (raw !== null) {
+      return raw === 'true';
+    }
+  } catch {
+    // Ignore
+  }
+  return true; // Default is on
+}
+
+export function saveAcClearsLockBadges(enabled: boolean): void {
+  try {
+    localStorage.setItem(AC_CLEARS_LOCK_BADGES_KEY, String(enabled));
+  } catch {
+    // Ignore
+  }
+}
 
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
@@ -150,26 +174,23 @@ export function loadHotspots(): HomeHotspot[] {
         }
       }
 
-      // Ensure removed targets (reddit, dock-safari, music) are pruned from saved storage
-      if (
-        result.some(
-          (h) =>
-            h.id === 'reddit' || h.id === 'dock-safari' || h.id === 'music',
-        )
-      ) {
+      // Ensure removed targets (reddit, dock-safari) are pruned from saved storage
+      if (result.some((h) => h.id === 'reddit' || h.id === 'dock-safari')) {
         result = result.filter(
-          (h) =>
-            h.id !== 'reddit' && h.id !== 'dock-safari' && h.id !== 'music',
+          (h) => h.id !== 'reddit' && h.id !== 'dock-safari',
         );
         changed = true;
       }
 
-      // Sync all app icons, labels, actions, and notification bubbles to the Screenshot_2026-12-14 layout
+      // Sync newly added music -> photos hotspot without overwriting existing user calibration
       if (!localStorage.getItem(HOTSPOTS_GRID_MIGRATED_KEY)) {
         localStorage.setItem(HOTSPOTS_GRID_MIGRATED_KEY, '1');
         localStorage.setItem(BADGE_SIZE_MIGRATED_KEY, '1');
-        result = HOME_HOTSPOTS;
-        changed = true;
+        const musicDef = HOME_HOTSPOTS.find((h) => h.id === 'music');
+        if (musicDef && !result.some((h) => h.id === 'music')) {
+          result = [...result, musicDef];
+          changed = true;
+        }
       }
 
       if (changed) {
@@ -566,4 +587,77 @@ export async function resetHomeScreenshot(): Promise<string> {
   }
 
   return DEFAULT_SCREENSHOT_PATH;
+}
+
+const PHOTO_FOLDERS_RECORD_KEY = 'photo_folders_v1';
+const PHOTO_FOLDERS_FALLBACK_KEY = 'notes_pwa_photo_folders_fallback_v1';
+
+export function loadActivePhotoFolderId(): string {
+  try {
+    const val = localStorage.getItem(ACTIVE_PHOTO_FOLDER_KEY);
+    if (val && val.trim()) return val;
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_PHOTO_FOLDERS[0].id;
+}
+
+export function saveActivePhotoFolderId(folderId: string): void {
+  try {
+    localStorage.setItem(ACTIVE_PHOTO_FOLDER_KEY, folderId);
+  } catch {
+    // Ignore
+  }
+}
+
+export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
+  try {
+    const db = await openAssetsDb();
+    const result = await new Promise<unknown>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(PHOTO_FOLDERS_RECORD_KEY);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    if (Array.isArray(result) && result.length > 0) {
+      return result as PhotoFolder[];
+    }
+  } catch {
+    // Try localStorage fallback
+  }
+
+  try {
+    const raw = localStorage.getItem(PHOTO_FOLDERS_FALLBACK_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as PhotoFolder[];
+      }
+    }
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_PHOTO_FOLDERS;
+}
+
+export async function savePhotoFolders(folders: PhotoFolder[]): Promise<void> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(folders, PHOTO_FOLDERS_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return;
+  } catch {
+    try {
+      localStorage.setItem(PHOTO_FOLDERS_FALLBACK_KEY, JSON.stringify(folders));
+    } catch {
+      // Ignore quota errors gracefully if IndexedDB failed
+    }
+  }
 }

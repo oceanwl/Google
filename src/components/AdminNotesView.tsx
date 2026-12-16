@@ -7,9 +7,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
+  FolderPlus,
   Globe,
   Hash,
   ImagePlus,
+  Images,
   ListOrdered,
   Lock,
   Maximize2,
@@ -25,6 +27,7 @@ import {
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
+import {DEFAULT_PHOTO_FOLDERS, STARTER_PHOTOS} from '../data/defaultPhotos';
 import {
   HOME_HOTSPOTS,
   type HomeHotspot,
@@ -36,10 +39,13 @@ import type {
   HotspotCalibration,
   LockScreenSettings,
   NoteItem,
+  PhotoFolder,
+  PhotoItem,
   SearchLogItem,
   SearchRedirectMode,
   SearchSafariBarMode,
   SearchSettings,
+  SettingTab,
 } from '../types';
 import {optimizeImageForUpload} from '../utils/imageOptimizer';
 import {
@@ -87,14 +93,14 @@ interface AdminNotesViewProps {
   onUploadScreenshot: (dataUrl: string) => Promise<void>;
   onResetScreenshot: () => Promise<void>;
   onUpdateCalibration: (cal: HotspotCalibration) => void;
+  acClearsLockBadges?: boolean;
+  onUpdateAcClearsLockBadges?: (enabled: boolean) => void;
+  initialTab?: SettingTab;
+  photoFolders?: PhotoFolder[];
+  activePhotoFolderId?: string;
+  onUpdatePhotoFolders?: (folders: PhotoFolder[]) => void;
+  onSelectActivePhotoFolder?: (folderId: string) => void;
 }
-
-type SettingTab =
-  | 'lock-screen'
-  | 'note'
-  | 'calculator'
-  | 'search'
-  | 'main-page';
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleDateString([], {
@@ -110,6 +116,7 @@ function formatActionShort(action: HotspotAction): string {
   if (action.type === 'calculator') return 'Calc';
   if (action.type === 'lock-screen') return 'Lock';
   if (action.type === 'search') return 'Search';
+  if (action.type === 'photos') return 'Photos';
   if (action.type === 'badge-first-2') return '1st 2';
   if (action.type === 'badge-last-2') return 'Last 2';
   if (action.type === 'badge-static') return action.text;
@@ -134,9 +141,27 @@ function parseActionValue(val: string): HotspotAction {
   if (val === 'calculator') return {type: 'calculator'};
   if (val === 'lock-screen') return {type: 'lock-screen'};
   if (val === 'search') return {type: 'search'};
+  if (val === 'photos') return {type: 'photos'};
   if (val === 'badge-first-2') return {type: 'badge-first-2'};
   if (val === 'badge-last-2') return {type: 'badge-last-2'};
   return {type: 'clear'};
+}
+
+function formatPhotoTimestamp(ts: number): {dateText: string; timeText: string} {
+  const d = new Date(ts);
+  const dateText = d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const timeText = d
+    .toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .toUpperCase();
+  return {dateText, timeText};
 }
 
 export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
@@ -165,10 +190,33 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onUploadScreenshot,
   onResetScreenshot,
   onUpdateCalibration,
+  acClearsLockBadges = true,
+  onUpdateAcClearsLockBadges,
+  initialTab = 'lock-screen',
+  photoFolders = DEFAULT_PHOTO_FOLDERS,
+  activePhotoFolderId = DEFAULT_PHOTO_FOLDERS[0].id,
+  onUpdatePhotoFolders,
+  onSelectActivePhotoFolder,
 }) => {
-  const [activeTab, setActiveTab] = useState<SettingTab>('lock-screen');
+  const [activeTab, setActiveTab] = useState<SettingTab>(initialTab);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [editingFolderId, setEditingFolderId] = useState<string>(
+    activePhotoFolderId || photoFolders[0]?.id || '',
+  );
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [photoUploadMsg, setPhotoUploadMsg] = useState<string | null>(null);
+  const folderPhotosInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (!photoFolders.some((f) => f.id === editingFolderId)) {
+      setEditingFolderId(photoFolders[0]?.id || '');
+    }
+  }, [photoFolders, editingFolderId]);
   const [notifPerm, setNotifPerm] = useState(() =>
     getNotificationPermissionState(),
   );
@@ -744,6 +792,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     {id: 'note', label: 'Notes'},
     {id: 'calculator', label: 'Calculator'},
     {id: 'search', label: 'Search'},
+    {id: 'photos', label: 'Photos'},
     {id: 'main-page', label: 'Main Page'},
   ];
 
@@ -785,6 +834,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               <option value="note">Notes</option>
               <option value="calculator">Calculator</option>
               <option value="search">Search</option>
+              <option value="photos">Photos</option>
               <option value="main-page">Main Page</option>
             </select>
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-neutral-500">
@@ -946,6 +996,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         hotspot.action.type === 'calculator' ||
                         hotspot.action.type === 'lock-screen' ||
                         hotspot.action.type === 'search' ||
+                        hotspot.action.type === 'photos' ||
                         hotspot.action.type === 'clear';
                       return (
                         <button
@@ -975,7 +1026,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                                       ? 'LOCK'
                                       : hotspot.action.type === 'search'
                                         ? 'SEARCH'
-                                        : 'AC'}
+                                        : hotspot.action.type === 'photos'
+                                          ? 'PHOTOS'
+                                          : 'AC'}
                           </span>
                         </button>
                       );
@@ -1216,6 +1269,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       <option value="calculator">Calculator (User)</option>
                       <option value="lock-screen">Lock Screen (User)</option>
                       <option value="search">Search / Safari (User)</option>
+                      <option value="photos">Music / Photos (User)</option>
                       <option value="admin">Setting</option>
                       <option value="clear">Clear (AC)</option>
                       <option value="badge-first-2">Notif Bubble 1 (1st 2)</option>
@@ -1308,6 +1362,29 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </button>
                 </div>
               )}
+            </section>
+
+            {/* AC Button Functionality Setting */}
+            <section className="rounded-2xl bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="pr-3">
+                  <h2 className="text-[15px] font-semibold text-neutral-900">
+                    Clear Lock Screen Notifications on AC
+                  </h2>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    When the Settings (AC) button is pressed on the Main Screen, clear the 2 notification bubbles displaying the lock screen results.
+                  </p>
+                </div>
+                <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={acClearsLockBadges}
+                    onChange={(e) => onUpdateAcClearsLockBadges?.(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                </label>
+              </div>
             </section>
 
             {/* Home Screen Key Map */}
@@ -2341,6 +2418,367 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             </section>
           </div>
         )}
+
+        {/* TAB 6: PHOTOS */}
+        {activeTab === 'photos' && (() => {
+          const editingFolder =
+            photoFolders.find((f) => f.id === editingFolderId) ?? photoFolders[0];
+
+          const handleCreateFolder = () => {
+            if (!onUpdatePhotoFolders) return;
+            const id = `folder-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            const newFolder: PhotoFolder = {
+              id,
+              name: `Folder ${photoFolders.length + 1}`,
+              photos: [],
+              forcedPhoto: null,
+            };
+            const next = [...photoFolders, newFolder];
+            onUpdatePhotoFolders(next);
+            setEditingFolderId(id);
+            onSelectActivePhotoFolder?.(id);
+          };
+
+          const handleDeleteFolder = (folderId: string) => {
+            if (!onUpdatePhotoFolders || photoFolders.length <= 1) return;
+            const next = photoFolders.filter((f) => f.id !== folderId);
+            onUpdatePhotoFolders(next);
+            const fallbackId = next[0]?.id || '';
+            setEditingFolderId(fallbackId);
+            if (activePhotoFolderId === folderId && fallbackId) {
+              onSelectActivePhotoFolder?.(fallbackId);
+            }
+          };
+
+          const handleRenameFolder = (folderId: string, name: string) => {
+            if (!onUpdatePhotoFolders) return;
+            onUpdatePhotoFolders(
+              photoFolders.map((f) => (f.id === folderId ? {...f, name} : f)),
+            );
+          };
+
+          const handleUploadFolderPhotos = async (
+            e: React.ChangeEvent<HTMLInputElement>,
+          ) => {
+            const files = e.target.files;
+            if (!files || files.length === 0 || !editingFolder || !onUpdatePhotoFolders) {
+              return;
+            }
+            setIsUploadingPhotos(true);
+            setPhotoUploadMsg(null);
+            try {
+              const newItems: PhotoItem[] = [];
+              for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                if (!file.type.startsWith('image/')) continue;
+                const url = await optimizeImageForUpload(file, 1500);
+                const ts = file.lastModified || Date.now();
+                const {dateText, timeText} = formatPhotoTimestamp(ts);
+                newItems.push({
+                  id: `photo-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+                  url,
+                  dateText,
+                  timeText,
+                  createdAt: ts,
+                  label: file.name.replace(/\.[^.]+$/, ''),
+                });
+              }
+              if (newItems.length > 0) {
+                onUpdatePhotoFolders(
+                  photoFolders.map((f) =>
+                    f.id === editingFolder.id
+                      ? {...f, photos: [...f.photos, ...newItems]}
+                      : f,
+                  ),
+                );
+                setPhotoUploadMsg(
+                  `Added ${newItems.length} ${newItems.length === 1 ? 'photo' : 'photos'} to "${editingFolder.name}".`,
+                );
+                setTimeout(() => setPhotoUploadMsg(null), 3500);
+              }
+            } finally {
+              setIsUploadingPhotos(false);
+              if (folderPhotosInputRef.current) {
+                folderPhotosInputRef.current.value = '';
+              }
+            }
+          };
+
+          const handleToggleForcedPhoto = (photo: PhotoItem) => {
+            if (!editingFolder || !onUpdatePhotoFolders) return;
+            const isAlreadyForced = editingFolder.forcedPhoto?.id === photo.id;
+            onUpdatePhotoFolders(
+              photoFolders.map((f) =>
+                f.id === editingFolder.id
+                  ? {...f, forcedPhoto: isAlreadyForced ? null : photo}
+                  : f,
+              ),
+            );
+            setPhotoUploadMsg(
+              isAlreadyForced
+                ? `Cleared forced image for "${editingFolder.name}".`
+                : `Selected forced image for "${editingFolder.name}".`,
+            );
+            setTimeout(() => setPhotoUploadMsg(null), 3000);
+          };
+
+          const handleRemovePhoto = (photoId: string) => {
+            if (!editingFolder || !onUpdatePhotoFolders) return;
+            onUpdatePhotoFolders(
+              photoFolders.map((f) =>
+                f.id === editingFolder.id
+                  ? {
+                      ...f,
+                      photos: f.photos.filter((p) => p.id !== photoId),
+                      forcedPhoto:
+                        f.forcedPhoto?.id === photoId ? null : f.forcedPhoto,
+                    }
+                  : f,
+              ),
+            );
+          };
+
+          const handleAddStarterSamples = () => {
+            if (!editingFolder || !onUpdatePhotoFolders) return;
+            const existingIds = new Set(editingFolder.photos.map((p) => p.id));
+            const toAdd = STARTER_PHOTOS.filter((p) => !existingIds.has(p.id));
+            if (toAdd.length === 0) return;
+            onUpdatePhotoFolders(
+              photoFolders.map((f) =>
+                f.id === editingFolder.id
+                  ? {...f, photos: [...f.photos, ...toAdd]}
+                  : f,
+              ),
+            );
+          };
+
+          // Ensure any legacy separately-uploaded forcedPhoto appears seamlessly in the unified gallery
+          const displayPhotos: PhotoItem[] = editingFolder
+            ? editingFolder.forcedPhoto &&
+              !editingFolder.photos.some(
+                (p) => p.id === editingFolder.forcedPhoto?.id,
+              )
+              ? [editingFolder.forcedPhoto, ...editingFolder.photos]
+              : editingFolder.photos
+            : [];
+
+          return (
+            <div className="mt-4 space-y-4">
+              <input
+                ref={folderPhotosInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleUploadFolderPhotos}
+                className="hidden"
+              />
+
+              {/* Brief Description & Open Photos Function */}
+              <section className="rounded-2xl bg-white p-5 shadow-xs border border-blue-100/90">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 shadow-xs">
+                      <Images className="h-6 w-6 stroke-[2.2]" />
+                    </div>
+                    <div>
+                      <h2 className="font-display text-base font-bold text-neutral-900">
+                        Photos Settings
+                      </h2>
+                      <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                        Create folders, upload album images, and select 1 forced image per folder triggered on the next scroll after Volume Down.
+                      </p>
+                    </div>
+                  </div>
+
+                  {onEnterMode && (
+                    <button
+                      type="button"
+                      onClick={() => onEnterMode('photos')}
+                      className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition-all"
+                    >
+                      <Images className="h-4 w-4" />
+                      <span>Open Photos</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              {/* Folder Dropdown Selector & Creation */}
+              <section className="rounded-2xl bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="photos-folder-select"
+                    className="font-display text-sm font-semibold text-neutral-900"
+                  >
+                    Select Folder ({photoFolders.length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleCreateFolder}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100 active:scale-95 transition-all"
+                  >
+                    <FolderPlus className="h-4 w-4" />
+                    <span>New Folder</span>
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <select
+                    id="photos-folder-select"
+                    value={editingFolder?.id ?? ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setEditingFolderId(nextId);
+                      onSelectActivePhotoFolder?.(nextId);
+                    }}
+                    className="w-full appearance-none rounded-xl border border-neutral-200 bg-neutral-50 py-3 pl-3.5 pr-10 text-[15px] font-semibold text-neutral-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer"
+                  >
+                    {photoFolders.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.name || 'Untitled'} ({folder.photos.length}{' '}
+                        {folder.photos.length === 1 ? 'image' : 'images'})
+                        {folder.forcedPhoto ? ' · Forced set' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-neutral-500">
+                    <ChevronDown className="h-4 w-4 stroke-[2.2]" />
+                  </div>
+                </div>
+
+                {editingFolder && (
+                  <div className="flex items-end gap-2.5 pt-1 border-t border-neutral-100">
+                    <div className="flex-1 min-w-0">
+                      <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                        Folder Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editingFolder.name}
+                        onChange={(e) =>
+                          handleRenameFolder(editingFolder.id, e.target.value)
+                        }
+                        placeholder="Folder Name"
+                        className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[15px] font-medium text-neutral-900 focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+
+                    {photoFolders.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteFolder(editingFolder.id)}
+                        className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-600 hover:bg-red-100"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span>Delete Folder</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {/* Unified Images & Forced Image Selection Gallery */}
+              {editingFolder && (
+                <section className="rounded-2xl bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-sm font-semibold text-neutral-900">
+                        Images in &ldquo;{editingFolder.name}&rdquo; ({displayPhotos.length})
+                      </h3>
+                      <p className="text-xs text-neutral-500">
+                        Tap any uploaded image below to select or clear it as the Forced Image.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAddStarterSamples}
+                        className="min-h-[38px] rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                      >
+                        Add Samples
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isUploadingPhotos}
+                        onClick={() => folderPhotosInputRef.current?.click()}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>
+                          {isUploadingPhotos ? 'Uploading...' : 'Upload Images'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {photoUploadMsg && (
+                    <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>{photoUploadMsg}</span>
+                    </div>
+                  )}
+
+                  {displayPhotos.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-neutral-200 py-8 text-center text-xs text-neutral-500">
+                      No images in this folder yet. Upload images or add starter samples.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
+                      {displayPhotos.map((photo) => {
+                        const isForced = editingFolder.forcedPhoto?.id === photo.id;
+                        return (
+                          <div
+                            key={photo.id}
+                            className={`group relative aspect-square overflow-hidden rounded-xl bg-neutral-100 transition-all ${
+                              isForced
+                                ? 'ring-2 ring-blue-600 ring-offset-2'
+                                : 'ring-1 ring-black/[0.06] hover:ring-blue-400'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleToggleForcedPhoto(photo)}
+                              aria-pressed={isForced}
+                              aria-label={
+                                isForced
+                                  ? `Deselect ${photo.label || 'photo'} as forced image`
+                                  : `Select ${photo.label || 'photo'} as forced image`
+                              }
+                              className="block h-full w-full focus:outline-none"
+                            >
+                              <img
+                                src={photo.url}
+                                alt={photo.label || 'Folder photo'}
+                                className="h-full w-full object-cover"
+                              />
+                              {isForced && (
+                                <span className="absolute bottom-1.5 left-1.5 rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-xs">
+                                  Forced
+                                </span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemovePhoto(photo.id);
+                              }}
+                              aria-label="Remove photo"
+                              className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white shadow-xs hover:bg-red-600 transition-colors"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
+          );
+        })()}
       </main>
 
       {activeTab === 'note' && (

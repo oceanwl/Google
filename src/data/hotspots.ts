@@ -4,6 +4,7 @@ export type HotspotAction =
   | {type: 'calculator'}
   | {type: 'lock-screen'}
   | {type: 'search'}
+  | {type: 'photos'}
   | {type: 'clear'}
   | {type: 'digit'; digit: string}
   | {type: 'badge-first-2'}
@@ -149,6 +150,15 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     widthPct: 15.92,
     heightPct: 7.32,
     action: {type: 'user'},
+  },
+  {
+    id: 'music',
+    label: 'Music (Photos)',
+    leftPct: 30.51,
+    topPct: 67.7,
+    widthPct: 15.92,
+    heightPct: 7.32,
+    action: {type: 'photos'},
   },
   {
     id: 'instagram',

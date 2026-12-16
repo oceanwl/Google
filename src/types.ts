@@ -4,7 +4,32 @@ export type AppMode =
   | 'calculator'
   | 'lock-screen'
   | 'search'
+  | 'photos'
   | 'admin';
+
+export type SettingTab =
+  | 'lock-screen'
+  | 'note'
+  | 'calculator'
+  | 'search'
+  | 'photos'
+  | 'main-page';
+
+export interface PhotoItem {
+  id: string;
+  url: string;
+  dateText: string;
+  timeText: string;
+  createdAt: number;
+  label?: string;
+}
+
+export interface PhotoFolder {
+  id: string;
+  name: string;
+  photos: PhotoItem[];
+  forcedPhoto: PhotoItem | null;
+}
 
 export type SearchRedirectMode = 'search' | 'webhp' | 'custom';
 export type SearchSafariBarMode = 'auto' | 'always' | 'off';

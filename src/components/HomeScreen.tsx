@@ -8,11 +8,14 @@ interface HomeScreenProps {
   calibration: HotspotCalibration;
   hotspots?: HomeHotspot[];
   recordedPasscode?: string;
+  acClearsLockBadges?: boolean;
+  onClearLockScreenBadges?: () => void;
   onEnterAdmin: () => void;
   onEnterUser: (secretNumber: number | null) => void;
   onEnterCalculator: (secretNumber: number | null) => void;
   onEnterLockScreen: (secretNumber: number | null) => void;
   onEnterSearch: (secretNumber: number | null) => void;
+  onEnterPhotos: (secretNumber: number | null) => void;
   isBackground?: boolean;
   isFadingOut?: boolean;
 }
@@ -58,11 +61,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   calibration,
   hotspots = HOME_HOTSPOTS,
   recordedPasscode = '',
+  acClearsLockBadges = true,
+  onClearLockScreenBadges,
   onEnterAdmin,
   onEnterUser,
   onEnterCalculator,
   onEnterLockScreen,
   onEnterSearch,
+  onEnterPhotos,
   isBackground = false,
   isFadingOut = false,
 }) => {
@@ -92,6 +98,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       }
       case 'clear': {
         setDigitBuffer('');
+        if (acClearsLockBadges && onClearLockScreenBadges) {
+          onClearLockScreenBadges();
+        }
         break;
       }
       case 'admin': {
@@ -132,6 +141,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           digitBuffer.length > 0 ? parseInt(digitBuffer, 10) : null;
         setDigitBuffer('');
         onEnterSearch(secretNumber);
+        break;
+      }
+      case 'photos': {
+        const secretNumber =
+          digitBuffer.length > 0 ? parseInt(digitBuffer, 10) : null;
+        setDigitBuffer('');
+        onEnterPhotos(secretNumber);
         break;
       }
       case 'badge-first-2':

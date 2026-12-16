@@ -4,9 +4,11 @@ import {CalculatorView} from './components/CalculatorView';
 import {HomeScreen} from './components/HomeScreen';
 import {LockScreenView} from './components/LockScreenView';
 import {OfflineIndicator} from './components/OfflineIndicator';
+import {PhotosView} from './components/PhotosView';
 import {SearchView} from './components/SearchView';
 import {UserNotesView} from './components/UserNotesView';
 import {DEFAULT_SCREENSHOT_PATH} from './data/defaultNotes';
+import {DEFAULT_PHOTO_FOLDERS} from './data/defaultPhotos';
 import type {HomeHotspot} from './data/hotspots';
 import type {
   AppMode,
@@ -14,12 +16,16 @@ import type {
   HotspotCalibration,
   LockScreenSettings,
   NoteItem,
+  PhotoFolder,
   ResolvedNoteView,
   SearchLogItem,
   SearchSettings,
+  SettingTab,
 } from './types';
 import {resolveNoteForUserMode} from './utils/listEngine';
 import {
+  loadAcClearsLockBadges,
+  loadActivePhotoFolderId,
   loadCalibration,
   loadCalculatorSettings,
   loadFolderTitle,
@@ -27,10 +33,13 @@ import {
   loadHotspots,
   loadLockScreenSettings,
   loadNotes,
+  loadPhotoFolders,
   loadSearchLog,
   loadSearchSettings,
   loadTimestampHeaderText,
   resetHomeScreenshot,
+  saveAcClearsLockBadges,
+  saveActivePhotoFolderId,
   saveCalibration,
   saveCalculatorSettings,
   saveFolderTitle,
@@ -38,6 +47,7 @@ import {
   saveHotspots,
   saveLockScreenSettings,
   saveNotes,
+  savePhotoFolders,
   saveSearchLog,
   saveSearchSettings,
   saveTimestampHeaderText,
@@ -46,8 +56,10 @@ import {
 export default function App() {
   const [mode, setMode] = useState<AppMode>('home');
   const [exitingMode, setExitingMode] = useState<
-    'lock-screen' | 'user' | 'calculator' | 'search' | null
+    'lock-screen' | 'user' | 'calculator' | 'search' | 'photos' | null
   >(null);
+  const [adminInitialTab, setAdminInitialTab] =
+    useState<SettingTab>('lock-screen');
   const [homeFadingOut, setHomeFadingOut] = useState(false);
   const [skipEnterForApp, setSkipEnterForApp] = useState(false);
   const [viewKey, setViewKey] = useState(0);
@@ -76,6 +88,15 @@ export default function App() {
     loadCalibration(),
   );
   const [hotspots, setHotspots] = useState<HomeHotspot[]>(() => loadHotspots());
+  const [acClearsLockBadges, setAcClearsLockBadges] = useState<boolean>(() =>
+    loadAcClearsLockBadges(),
+  );
+  const [photoFolders, setPhotoFolders] = useState<PhotoFolder[]>(
+    DEFAULT_PHOTO_FOLDERS,
+  );
+  const [activePhotoFolderId, setActivePhotoFolderId] = useState<string>(() =>
+    loadActivePhotoFolderId(),
+  );
   const [userResolvedNotes, setUserResolvedNotes] = useState<
     ResolvedNoteView[]
   >([]);
@@ -88,7 +109,7 @@ export default function App() {
     if (mode === 'home') bg = '#072462';
     else if (mode === 'admin') bg = '#F0F4F8';
     else if (mode === 'calculator') bg = '#000000';
-    else if (mode === 'search') bg = '#ffffff';
+    else if (mode === 'search' || mode === 'photos') bg = '#ffffff';
     else if (mode === 'lock-screen') {
       bg =
         lockScreenSettings.wallpaperPreset === 'ocean'
@@ -117,6 +138,9 @@ export default function App() {
     let active = true;
     loadHomeScreenshot().then((url) => {
       if (active) setScreenshotUrl(url);
+    });
+    loadPhotoFolders().then((folders) => {
+      if (active) setPhotoFolders(folders);
     });
     return () => {
       active = false;
@@ -204,7 +228,10 @@ export default function App() {
     }
 
     if (
-      (mode === 'user' || mode === 'calculator' || mode === 'search') &&
+      (mode === 'user' ||
+        mode === 'calculator' ||
+        mode === 'search' ||
+        mode === 'photos') &&
       nextMode === 'home'
     ) {
       const prevMode = mode;
@@ -221,7 +248,10 @@ export default function App() {
     setExitingMode(null);
     const fromHomeToApp =
       mode === 'home' &&
-      (nextMode === 'calculator' || nextMode === 'user' || nextMode === 'search');
+      (nextMode === 'calculator' ||
+        nextMode === 'user' ||
+        nextMode === 'search' ||
+        nextMode === 'photos');
 
     if (fromHomeToApp) {
       setSkipEnterForApp(true);
@@ -239,7 +269,8 @@ export default function App() {
       nextMode === 'user' ||
       nextMode === 'calculator' ||
       nextMode === 'lock-screen' ||
-      nextMode === 'search'
+      nextMode === 'search' ||
+      nextMode === 'photos'
     ) {
       setViewKey((k) => k + 1);
     }
@@ -279,6 +310,11 @@ export default function App() {
   const handleEnterSearch = (secretNumber: number | null) => {
     setActiveSecretNumber(secretNumber);
     transitionToMode('search');
+  };
+
+  const handleEnterPhotos = (secretNumber: number | null) => {
+    setActiveSecretNumber(secretNumber);
+    transitionToMode('photos');
   };
 
   const handleUpdateCalculatorSettings = (settings: CalculatorSettings) => {
@@ -378,11 +414,40 @@ export default function App() {
     saveTimestampHeaderText(text);
   };
 
+  const handleUpdateAcClearsLockBadges = (enabled: boolean) => {
+    setAcClearsLockBadges(enabled);
+    saveAcClearsLockBadges(enabled);
+  };
+
+  const handleClearLockScreenBadges = () => {
+    handleRecordPasscode('');
+  };
+
+  const handleUpdatePhotoFolders = (nextFolders: PhotoFolder[]) => {
+    setPhotoFolders(nextFolders);
+    void savePhotoFolders(nextFolders);
+  };
+
+  const handleSelectActivePhotoFolder = (folderId: string) => {
+    setActivePhotoFolderId(folderId);
+    saveActivePhotoFolderId(folderId);
+  };
+
+  const handleDeletePhotoFromFolder = (folderId: string, photoId: string) => {
+    const next = photoFolders.map((f) =>
+      f.id === folderId
+        ? {...f, photos: f.photos.filter((p) => p.id !== photoId)}
+        : f,
+    );
+    handleUpdatePhotoFolders(next);
+  };
+
   const showHome = mode !== 'admin';
   const showUser = mode === 'user' || exitingMode === 'user';
   const showCalculator = mode === 'calculator' || exitingMode === 'calculator';
   const showLockScreen = mode === 'lock-screen' || exitingMode === 'lock-screen';
   const showSearch = mode === 'search' || exitingMode === 'search';
+  const showPhotos = mode === 'photos' || exitingMode === 'photos';
 
   const portraitLockStyle: React.CSSProperties | undefined =
     lockedRotationDeg !== null
@@ -412,13 +477,19 @@ export default function App() {
           calibration={calibration}
           hotspots={hotspots}
           recordedPasscode={lockScreenSettings.recordedCode}
+          acClearsLockBadges={acClearsLockBadges}
+          onClearLockScreenBadges={handleClearLockScreenBadges}
           isBackground={mode !== 'home'}
           isFadingOut={homeFadingOut}
-          onEnterAdmin={() => transitionToMode('admin')}
+          onEnterAdmin={() => {
+            setAdminInitialTab('lock-screen');
+            transitionToMode('admin');
+          }}
           onEnterUser={handleEnterUser}
           onEnterCalculator={handleEnterCalculator}
           onEnterLockScreen={handleEnterLockScreen}
           onEnterSearch={handleEnterSearch}
+          onEnterPhotos={handleEnterPhotos}
         />
       )}
 
@@ -476,6 +547,23 @@ export default function App() {
         />
       )}
 
+      {showPhotos && (
+        <PhotosView
+          key={`photos-${viewKey}`}
+          folders={photoFolders}
+          activeFolderId={activePhotoFolderId}
+          onSelectFolder={handleSelectActivePhotoFolder}
+          onDeletePhoto={handleDeletePhotoFromFolder}
+          isExiting={exitingMode === 'photos'}
+          skipEnterAnimation={skipEnterForApp}
+          onBackToHome={() => transitionToMode('home')}
+          onOpenSetting={() => {
+            setAdminInitialTab('photos');
+            transitionToMode('admin');
+          }}
+        />
+      )}
+
       {mode === 'admin' && (
         <AdminNotesView
           notes={notes}
@@ -496,6 +584,13 @@ export default function App() {
           calibration={calibration}
           hotspots={hotspots}
           onUpdateHotspots={handleUpdateHotspots}
+          acClearsLockBadges={acClearsLockBadges}
+          onUpdateAcClearsLockBadges={handleUpdateAcClearsLockBadges}
+          initialTab={adminInitialTab}
+          photoFolders={photoFolders}
+          activePhotoFolderId={activePhotoFolderId}
+          onUpdatePhotoFolders={handleUpdatePhotoFolders}
+          onSelectActivePhotoFolder={handleSelectActivePhotoFolder}
           onBackToHome={() => transitionToMode('home')}
           onCreateNote={handleCreateNote}
           onUpdateNote={handleUpdateNote}

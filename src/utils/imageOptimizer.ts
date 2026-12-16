@@ -1,4 +1,7 @@
-export function optimizeImageForUpload(file: File): Promise<string> {
+export function optimizeImageForUpload(
+  file: File,
+  maxDim = 2560,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Failed to read image file.'));
@@ -7,7 +10,6 @@ export function optimizeImageForUpload(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Failed to parse image data.'));
       img.onload = () => {
-        const maxDim = 2560;
         let width = img.naturalWidth || img.width;
         let height = img.naturalHeight || img.height;
 
