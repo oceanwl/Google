@@ -284,7 +284,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
       tag: 'google-images-search-term',
       ntfyTopic: settings.ntfyTopic,
       webhookUrl: settings.webhookUrl,
-      delayMs: settings.notificationDelayMs,
+      delayMs: 0,
       silent: settings.silentNotification,
       webhookFormat: 'json',
     });
@@ -418,13 +418,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
       title: settings.notificationTitle || 'Google Images',
       body: 'Golden retriever puppy',
       tag: 'google-images-test-peek',
-      delayMs: settings.notificationDelayMs,
+      delayMs: 0,
       silent: settings.silentNotification,
     });
     if (result.notified) {
-      const delaySec = (settings.notificationDelayMs / 1000).toFixed(1);
       setTestStatus(
-        `Silent notification scheduled (${delaySec}s delay). Lock screen to preview.`,
+        'Silent notification sent immediately (0s). Lock screen to preview.',
       );
     } else {
       setTestStatus(
@@ -934,33 +933,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       className="mt-1 w-full h-10 rounded-lg border border-[#dadce0] px-3 text-sm text-[#202124] focus:outline-none focus:border-[#1a73e8]"
                     />
                   </label>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-medium text-[#3c4043]">
-                    Delivery Delay After Search
-                  </span>
-                  <div className="grid grid-cols-4 gap-1.5 rounded-lg bg-[#f1f3f4] p-1">
-                    {[0, 1200, 2500, 5000].map((ms) => (
-                      <button
-                        key={ms}
-                        type="button"
-                        onClick={() =>
-                          onUpdateSettings({notificationDelayMs: ms})
-                        }
-                        className={`min-h-[36px] rounded-md text-xs font-medium tabular-nums transition ${
-                          settings.notificationDelayMs === ms
-                            ? 'bg-white text-[#202124] shadow-sm'
-                            : 'text-[#5f6368] hover:text-[#202124]'
-                        }`}
-                      >
-                        {ms === 0 ? '0s' : `${(ms / 1000).toFixed(1)}s`}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-[#5f6368] leading-snug">
-                    1.2s allows the Google Image redirect to open before the lock-screen notification arrives.
-                  </p>
                 </div>
 
                 <label className="flex items-center justify-between min-h-[44px] cursor-pointer">

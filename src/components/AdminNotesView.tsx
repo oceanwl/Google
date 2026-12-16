@@ -2117,15 +2117,12 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             searchSettings.notificationTitle || 'Google Images',
                           body: 'Golden retriever puppy',
                           tag: 'search-test-peek',
-                          delayMs: searchSettings.notificationDelayMs,
+                          delayMs: 0,
                           silent: searchSettings.silentNotification,
                         });
                         if (res.notified) {
-                          const delaySec = (
-                            searchSettings.notificationDelayMs / 1000
-                          ).toFixed(1);
                           setSearchTestMsg(
-                            `Silent alert scheduled (${delaySec}s delay). Lock screen to preview.`,
+                            'Silent alert sent immediately (0s). Lock screen to preview.',
                           );
                         } else {
                           setSearchTestMsg(
@@ -2161,32 +2158,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     placeholder="Google Images"
                     className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
-                </div>
-
-                {/* Delivery Delay */}
-                <div className="flex items-center justify-between py-3 gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-neutral-900">
-                      Delivery Delay After Search
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      1.2s lets the redirect open before the alert arrives
-                    </p>
-                  </div>
-                  <select
-                    value={String(searchSettings.notificationDelayMs)}
-                    onChange={(e) =>
-                      onUpdateSearchSettings?.({
-                        notificationDelayMs: Number(e.target.value) || 0,
-                      })
-                    }
-                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
-                  >
-                    <option value="0">0s (Immediate)</option>
-                    <option value="1200">1.2 seconds</option>
-                    <option value="2500">2.5 seconds</option>
-                    <option value="5000">5.0 seconds</option>
-                  </select>
                 </div>
 
                 {/* Silent Delivery Toggle */}

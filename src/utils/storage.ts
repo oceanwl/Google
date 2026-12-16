@@ -27,7 +27,7 @@ export const GOOGLE_WEBHP_BASE_URL =
 
 export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
   notificationTitle: 'Google Images',
-  notificationDelayMs: 1200,
+  notificationDelayMs: 0,
   silentNotification: true,
   ntfyTopic: '',
   webhookUrl: '',
@@ -320,7 +320,7 @@ export function loadSearchSettings(): SearchSettings {
     const raw = localStorage.getItem(SEARCH_SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {...DEFAULT_SEARCH_SETTINGS, ...parsed};
+      return {...DEFAULT_SEARCH_SETTINGS, ...parsed, notificationDelayMs: 0};
     }
   } catch {
     // Ignore
@@ -644,28 +644,70 @@ export async function resetHomeScreenshot(): Promise<string> {
 const PHOTO_FOLDERS_RECORD_KEY = 'photo_folders_v1';
 const PHOTO_FOLDERS_FALLBACK_KEY = 'notes_pwa_photo_folders_fallback_v1';
 const DREAM_DESTINATIONS_MIGRATED_KEY = 'notes_pwa_dream_destinations_folder_v1';
+const REMOVE_RECENTS_FAV_MIGRATED_KEY = 'notes_pwa_remove_recents_fav_v1';
 
-function mergeDreamDestinationsFolder(folders: PhotoFolder[]): PhotoFolder[] {
+function migratePhotoFolders(folders: PhotoFolder[]): PhotoFolder[] {
+  let result = [...folders];
+  let changed = false;
+
   try {
-    if (localStorage.getItem(DREAM_DESTINATIONS_MIGRATED_KEY)) {
-      return folders;
+    if (!localStorage.getItem(DREAM_DESTINATIONS_MIGRATED_KEY)) {
+      localStorage.setItem(DREAM_DESTINATIONS_MIGRATED_KEY, '1');
+      if (!result.some((f) => f.id === DREAM_DESTINATIONS_FOLDER.id)) {
+        result = [...result, DREAM_DESTINATIONS_FOLDER];
+        changed = true;
+      }
     }
-    localStorage.setItem(DREAM_DESTINATIONS_MIGRATED_KEY, '1');
   } catch {
-    // Continue merge safely
+    if (!result.some((f) => f.id === DREAM_DESTINATIONS_FOLDER.id)) {
+      result = [...result, DREAM_DESTINATIONS_FOLDER];
+      changed = true;
+    }
   }
-  if (folders.some((f) => f.id === DREAM_DESTINATIONS_FOLDER.id)) {
-    return folders;
+
+  try {
+    if (!localStorage.getItem(REMOVE_RECENTS_FAV_MIGRATED_KEY)) {
+      localStorage.setItem(REMOVE_RECENTS_FAV_MIGRATED_KEY, '1');
+      const filtered = result.filter(
+        (f) => f.id !== 'folder-recents' && f.id !== 'folder-favourites',
+      );
+      if (filtered.length !== result.length) {
+        result = filtered;
+        changed = true;
+      }
+    }
+  } catch {
+    const filtered = result.filter(
+      (f) => f.id !== 'folder-recents' && f.id !== 'folder-favourites',
+    );
+    if (filtered.length !== result.length) {
+      result = filtered;
+      changed = true;
+    }
   }
-  const merged = [...folders, DREAM_DESTINATIONS_FOLDER];
-  void savePhotoFolders(merged);
-  return merged;
+
+  if (result.length === 0) {
+    result = DEFAULT_PHOTO_FOLDERS;
+    changed = true;
+  }
+
+  if (changed) {
+    void savePhotoFolders(result);
+  }
+  return result;
 }
 
 export function loadActivePhotoFolderId(): string {
   try {
     const val = localStorage.getItem(ACTIVE_PHOTO_FOLDER_KEY);
-    if (val && val.trim()) return val;
+    if (
+      val &&
+      val.trim() &&
+      val !== 'folder-recents' &&
+      val !== 'folder-favourites'
+    ) {
+      return val;
+    }
   } catch {
     // Ignore
   }
@@ -691,7 +733,7 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
       req.onerror = () => reject(req.error);
     });
     if (Array.isArray(result) && result.length > 0) {
-      return mergeDreamDestinationsFolder(result as PhotoFolder[]);
+      return migratePhotoFolders(result as PhotoFolder[]);
     }
   } catch {
     // Try localStorage fallback
@@ -702,7 +744,7 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return mergeDreamDestinationsFolder(parsed as PhotoFolder[]);
+        return migratePhotoFolders(parsed as PhotoFolder[]);
       }
     }
   } catch {
@@ -711,6 +753,7 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
 
   try {
     localStorage.setItem(DREAM_DESTINATIONS_MIGRATED_KEY, '1');
+    localStorage.setItem(REMOVE_RECENTS_FAV_MIGRATED_KEY, '1');
   } catch {
     // Ignore
   }

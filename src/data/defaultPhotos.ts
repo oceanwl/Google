@@ -130,21 +130,5 @@ export const DREAM_DESTINATIONS_FOLDER: PhotoFolder = {
 };
 
 export const DEFAULT_PHOTO_FOLDERS: PhotoFolder[] = [
-  {
-    id: 'folder-recents',
-    name: 'Recents',
-    photos: STARTER_PHOTOS,
-    forcedPhoto: null,
-  },
-  {
-    id: 'folder-favourites',
-    name: 'Favourites',
-    photos: [
-      STARTER_PHOTOS[1],
-      STARTER_PHOTOS[2],
-      STARTER_PHOTOS[3],
-    ],
-    forcedPhoto: null,
-  },
   DREAM_DESTINATIONS_FOLDER,
 ];
