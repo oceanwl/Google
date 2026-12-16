@@ -28,7 +28,7 @@ const THUMB_HEIGHT = 30;
 const THUMB_GAP = 2;
 const THUMB_STEP = THUMB_WIDTH + THUMB_GAP;
 const ACTIVE_SIDE_MARGIN = 7;
-const SWIPE_GAP_2MM = 7.56; // 2mm white separator (96px/inch / 25.4mm * 2)
+const SWIPE_SEPARATOR_WIDTH = 26.5; // 7mm white separator (increased by 5mm from 2mm)
 
 const GLASS_CONTROL_CLASS =
   'bg-white/92 backdrop-blur-xl border border-neutral-300/80 shadow-[0_3px_12px_rgba(0,0,0,0.07),0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.95)]';
@@ -316,7 +316,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
     if (photoMovedRef.current) {
       const frameWidth = Math.max(220, photoBoxDimensions.width);
-      const stride = frameWidth + SWIPE_GAP_2MM;
+      const stride = frameWidth + SWIPE_SEPARATOR_WIDTH;
       const clampedDelta = Math.max(-1.1, Math.min(1.1, -dx / stride));
       const nextPos = photoStartSlotRef.current + clampedDelta;
       scrollPosRef.current = nextPos;
@@ -592,10 +592,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         height: 'var(--app-h, 100dvh)',
       }}
     >
-      {/* Top Bar matching iOS Photos (lowered by 2mm) */}
+      {/* Top Bar matching iOS Photos (lowered further by 0.5mm) */}
       <header
         className="relative z-30 flex items-center justify-between px-4 pb-2 shrink-0"
-        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 15.6px)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 17.5px)'}}
       >
         <button
           type="button"
@@ -712,7 +712,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                 const slotPhoto = getPhotoAtSlot(slotIdx);
                 if (!slotPhoto) return null;
                 const delta = slotIdx - renderPos;
-                const offsetPx = delta * (photoBoxDimensions.width + SWIPE_GAP_2MM);
+                const offsetPx = delta * (photoBoxDimensions.width + SWIPE_SEPARATOR_WIDTH);
                 return (
                   <div
                     key={slotIdx}
@@ -729,11 +729,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                       draggable={false}
                       className="h-full w-full object-cover select-none pointer-events-none"
                     />
-                    {/* 2mm wide white separator between featured photos */}
+                    {/* 7mm wide white separator between featured photos */}
                     <div
                       style={{
-                        width: `${SWIPE_GAP_2MM}px`,
-                        right: `-${SWIPE_GAP_2MM}px`,
+                        width: `${SWIPE_SEPARATOR_WIDTH}px`,
+                        right: `-${SWIPE_SEPARATOR_WIDTH}px`,
                       }}
                       className="absolute top-0 bottom-0 bg-white pointer-events-none"
                     />
@@ -809,7 +809,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerCancel={handleReelPointerUp}
         onWheel={handleReelWheel}
         aria-label="Photos thumbnail scrubber"
-        className={`relative h-[38px] w-full shrink-0 overflow-hidden bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
+        className={`relative h-[40px] w-full shrink-0 overflow-x-clip overflow-y-visible bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
           folderTransition === 'out'
             ? 'opacity-0 translate-y-1.5'
             : 'opacity-100 translate-y-0'
@@ -857,13 +857,16 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         })}
 
         {isForcedArmed && (
-          <span
+          <svg
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 h-[3.5px] w-[3.5px] rounded-full bg-neutral-600"
+            viewBox="0 0 10 7"
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 w-[8px] h-[6px] text-neutral-500 fill-current"
             style={{
-              top: 'calc(44% + 3.8px + 16.5px)',
+              top: 'calc(44% + 3.8px + 16px)',
             }}
-          />
+          >
+            <polygon points="5,0 10,7 0,7" />
+          </svg>
         )}
       </div>
 

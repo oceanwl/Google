@@ -174,23 +174,64 @@ export function loadHotspots(): HomeHotspot[] {
         }
       }
 
-      // Ensure removed targets (reddit, dock-safari) are pruned from saved storage
-      if (result.some((h) => h.id === 'reddit' || h.id === 'dock-safari')) {
-        result = result.filter(
-          (h) => h.id !== 'reddit' && h.id !== 'dock-safari',
-        );
+      // Ensure Photos app hotspot is mapped to {type: 'photos'} at Row 3 Col 1
+      // and Reddit is mapped to {type: 'digit', digit: '3'} at Row 3 Col 4
+      // and Music is unmapped from photos
+      const photosHotspot = result.find((h) => h.id === 'photos');
+      const musicHotspot = result.find((h) => h.id === 'music');
+      const hasReddit = result.some((h) => h.id === 'reddit');
+      if (
+        !photosHotspot ||
+        photosHotspot.action.type !== 'photos' ||
+        photosHotspot.leftPct > 10 ||
+        (musicHotspot && musicHotspot.action.type === 'photos') ||
+        !hasReddit
+      ) {
+        result = result
+          .filter((h) => h.id !== 'music')
+          .map((h) => {
+            if (h.id === 'photos') {
+              return {
+                ...h,
+                label: 'Photos (Photos Mode)',
+                leftPct: 7.55,
+                topPct: 33.26,
+                widthPct: 15.92,
+                heightPct: 7.32,
+                action: {type: 'photos' as const},
+              };
+            }
+            return h;
+          });
+        if (!result.some((h) => h.id === 'photos')) {
+          result.push({
+            id: 'photos',
+            label: 'Photos (Photos Mode)',
+            leftPct: 7.55,
+            topPct: 33.26,
+            widthPct: 15.92,
+            heightPct: 7.32,
+            action: {type: 'photos'},
+          });
+        }
+        if (!result.some((h) => h.id === 'reddit')) {
+          result.push({
+            id: 'reddit',
+            label: 'Reddit (3)',
+            leftPct: 76.62,
+            topPct: 33.26,
+            widthPct: 15.92,
+            heightPct: 7.32,
+            action: {type: 'digit', digit: '3'},
+          });
+        }
         changed = true;
       }
 
-      // Sync newly added music -> photos hotspot without overwriting existing user calibration
-      if (!localStorage.getItem(HOTSPOTS_GRID_MIGRATED_KEY)) {
-        localStorage.setItem(HOTSPOTS_GRID_MIGRATED_KEY, '1');
-        localStorage.setItem(BADGE_SIZE_MIGRATED_KEY, '1');
-        const musicDef = HOME_HOTSPOTS.find((h) => h.id === 'music');
-        if (musicDef && !result.some((h) => h.id === 'music')) {
-          result = [...result, musicDef];
-          changed = true;
-        }
+      // Ensure removed targets (dock-safari) are pruned from saved storage
+      if (result.some((h) => h.id === 'dock-safari')) {
+        result = result.filter((h) => h.id !== 'dock-safari');
+        changed = true;
       }
 
       if (changed) {
@@ -514,7 +555,10 @@ export async function loadHomeScreenshot(): Promise<string> {
         result.includes('image_1e170f53.png') ||
         result.includes('image_c8059523.png') ||
         result.includes('image_fa082bbb.png') ||
-        result.includes('image_2c00ad21.png')
+        result.includes('image_2c00ad21.png') ||
+        result.includes('Screenshot_2026-12-14') ||
+        result.includes('b2a8678f') ||
+        result.includes('image_a13fee7b')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
@@ -532,7 +576,10 @@ export async function loadHomeScreenshot(): Promise<string> {
         fallback.includes('image_1e170f53.png') ||
         fallback.includes('image_c8059523.png') ||
         fallback.includes('image_fa082bbb.png') ||
-        fallback.includes('image_2c00ad21.png')
+        fallback.includes('image_2c00ad21.png') ||
+        fallback.includes('Screenshot_2026-12-14') ||
+        fallback.includes('b2a8678f') ||
+        fallback.includes('image_a13fee7b')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }

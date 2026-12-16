@@ -44,6 +44,15 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     action: {type: 'admin'},
   },
   {
+    id: 'photos',
+    label: 'Photos (Photos Mode)',
+    leftPct: 7.55,
+    topPct: 33.26,
+    widthPct: 15.92,
+    heightPct: 7.32,
+    action: {type: 'photos'},
+  },
+  {
     id: 'linkedin',
     label: 'LinkedIn (1)',
     leftPct: 30.51,
@@ -62,8 +71,8 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     action: {type: 'digit', digit: '2'},
   },
   {
-    id: 'photos',
-    label: 'Photos (3)',
+    id: 'reddit',
+    label: 'Reddit (3)',
     leftPct: 76.62,
     topPct: 33.26,
     widthPct: 15.92,
@@ -150,15 +159,6 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     widthPct: 15.92,
     heightPct: 7.32,
     action: {type: 'user'},
-  },
-  {
-    id: 'music',
-    label: 'Music (Photos)',
-    leftPct: 30.51,
-    topPct: 67.7,
-    widthPct: 15.92,
-    heightPct: 7.32,
-    action: {type: 'photos'},
   },
   {
     id: 'instagram',
