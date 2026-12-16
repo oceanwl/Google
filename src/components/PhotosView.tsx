@@ -73,8 +73,12 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const dragDistanceRef = useRef<number>(0);
   const samplesRef = useRef<{x: number; t: number}[]>([]);
 
-  // Photo surface swipe tracking
+  // Photo surface swipe & viewport measurement
   const mainViewportRef = useRef<HTMLDivElement | null>(null);
+  const [mainViewportSize, setMainViewportSize] = useState<{width: number; height: number}>({
+    width: 390,
+    height: 600,
+  });
   const photoStartXRef = useRef<number>(0);
   const photoStartYRef = useRef<number>(0);
   const photoStartTimeRef = useRef<number>(0);
@@ -90,6 +94,25 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   forcedPhotoRef.current = forcedPhoto;
   const photosLenRef = useRef<number>(photos.length);
   photosLenRef.current = photos.length;
+
+  useEffect(() => {
+    const el = mainViewportRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setMainViewportSize({width: rect.width, height: rect.height});
+      }
+    };
+    updateSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
 
   // Reset reel cleanly when folder changes
   useEffect(() => {
@@ -253,6 +276,18 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const activePhoto = getPhotoAtSlot(currentSlot);
   const isCurrentInjected = Boolean(injectedSlots[currentSlot]);
 
+  // Maintain strict 1000 x 1500 (2:3) display proportions within available viewport
+  const photoBoxDimensions = useMemo(() => {
+    const availW = Math.max(120, mainViewportSize.width);
+    const availH = Math.max(180, mainViewportSize.height - 10);
+    const width = Math.min(availW, (availH * 2) / 3, 1000);
+    const height = Math.min(width * 1.5, 1500);
+    return {
+      width: Math.round(width),
+      height: Math.round(height),
+    };
+  }, [mainViewportSize.height, mainViewportSize.width]);
+
   // Direct left/right swipe on the photo itself
   const handlePhotoPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activePhoto) return;
@@ -279,10 +314,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     }
 
     if (photoMovedRef.current) {
-      const frameWidth = Math.max(
-        220,
-        mainViewportRef.current?.getBoundingClientRect().width ?? 390,
-      );
+      const frameWidth = Math.max(220, photoBoxDimensions.width);
       const clampedDelta = Math.max(-1.1, Math.min(1.1, -dx / frameWidth));
       const nextPos = photoStartSlotRef.current + clampedDelta;
       scrollPosRef.current = nextPos;
@@ -646,23 +678,29 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         </div>
       </header>
 
-      {/* Main Center Photo Area (lowered ~2mm; swiping left/right navigates pictures) */}
+      {/* Main Center Photo Area (1000x1500 ratio, moved down to leave ~1mm gap above thumbnails) */}
       <main
         ref={mainViewportRef}
         onPointerDown={handlePhotoPointerDown}
         onPointerMove={handlePhotoPointerMove}
         onPointerUp={handlePhotoPointerUp}
         onPointerCancel={handlePhotoPointerUp}
-        className={`relative flex-1 min-h-0 w-full flex items-center justify-center pt-2 bg-white overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
+        className={`relative flex-1 min-h-0 w-full flex items-end justify-center pt-2 pb-[2px] bg-white overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
           folderTransition === 'out'
             ? 'opacity-0 scale-[0.97]'
             : 'opacity-100 scale-100'
         }`}
       >
         {activePhoto ? (
-          isPhotoSwipeActive ? (
-            <div className="relative h-full w-full max-w-[1000px] max-h-[1500px] overflow-hidden">
-              {carouselSlots.map((slotIdx) => {
+          <div
+            style={{
+              width: `${photoBoxDimensions.width}px`,
+              height: `${photoBoxDimensions.height}px`,
+            }}
+            className="relative overflow-hidden bg-neutral-50 transition-[width,height] duration-250 ease-out"
+          >
+            {isPhotoSwipeActive ? (
+              carouselSlots.map((slotIdx) => {
                 const slotPhoto = getPhotoAtSlot(slotIdx);
                 if (!slotPhoto) return null;
                 const translatePct = (slotIdx - renderPos) * 100;
@@ -675,19 +713,19 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                     style={{
                       transform: `translate3d(${translatePct}%, 0, 0)`,
                     }}
-                    className="absolute inset-0 h-full w-full object-contain select-none pointer-events-none"
+                    className="absolute inset-0 h-full w-full object-cover select-none pointer-events-none"
                   />
                 );
-              })}
-            </div>
-          ) : (
-            <img
-              src={activePhoto.url}
-              alt={activePhoto.label || 'Selected photo'}
-              draggable={false}
-              className="h-full w-full max-w-[1000px] max-h-[1500px] object-contain select-none pointer-events-none"
-            />
-          )
+              })
+            ) : (
+              <img
+                src={activePhoto.url}
+                alt={activePhoto.label || 'Selected photo'}
+                draggable={false}
+                className="h-full w-full object-cover select-none pointer-events-none"
+              />
+            )}
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-neutral-400">
             <ImageIcon className="h-12 w-12 stroke-[1.4]" />
@@ -803,7 +841,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         )}
       </div>
 
-      {/* Bottom Toolbar: Share | (Heart, Info, Settings Sliders) | Delete */}
+      {/* Bottom Toolbar: Bigger Pillboxes & Icons */}
       <footer
         className="relative z-30 flex items-center justify-between px-5 pt-2 shrink-0 bg-white"
         style={{paddingBottom: 'max(env(safe-area-inset-bottom), 14px)'}}
@@ -813,31 +851,31 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           type="button"
           onClick={handleShare}
           aria-label="Share photo"
-          className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
+          className={`flex h-[50px] w-[50px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
         >
-          <Share className="h-[23px] w-[23px] stroke-[2.1]" />
+          <Share className="h-[26px] w-[26px] stroke-[2.1]" />
         </button>
 
         {/* Bottom Center Pill: Heart, Info, Setting Sliders */}
-        <div className={`flex h-[44px] items-center gap-6 rounded-full ${GLASS_CONTROL_CLASS} px-5`}>
+        <div className={`flex h-[50px] items-center gap-7 rounded-full ${GLASS_CONTROL_CLASS} px-6`}>
           <button
             type="button"
             onClick={handleToggleForcedArm}
             aria-label="Favorite photo"
-            className="flex h-[38px] w-[38px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
+            className="flex h-[42px] w-[42px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
           >
-            <Heart className="h-[24px] w-[24px] stroke-[2.1]" />
+            <Heart className="h-[27px] w-[27px] stroke-[2.1]" />
           </button>
 
           <button
             type="button"
             onClick={() => setShowInfoSheet((v) => !v)}
             aria-label="Photo info"
-            className={`flex h-[38px] w-[38px] items-center justify-center active:scale-90 transition-transform ${
+            className={`flex h-[42px] w-[42px] items-center justify-center active:scale-90 transition-transform ${
               showInfoSheet ? 'text-blue-600' : 'text-neutral-900'
             }`}
           >
-            <Info className="h-[24px] w-[24px] stroke-[2.1]" />
+            <Info className="h-[27px] w-[27px] stroke-[2.1]" />
           </button>
 
           {/* Setting button (2nd from bottom right) */}
@@ -845,9 +883,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             type="button"
             onClick={onOpenSetting}
             aria-label="Photo settings"
-            className="flex h-[38px] w-[38px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
+            className="flex h-[42px] w-[42px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
           >
-            <SlidersHorizontal className="h-[24px] w-[24px] stroke-[2.1]" />
+            <SlidersHorizontal className="h-[27px] w-[27px] stroke-[2.1]" />
           </button>
         </div>
 
@@ -857,9 +895,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           onClick={handleDeleteCurrent}
           disabled={!activePhoto}
           aria-label="Delete current photo"
-          className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 disabled:opacity-40 active:scale-95 transition-transform`}
+          className={`flex h-[50px] w-[50px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 disabled:opacity-40 active:scale-95 transition-transform`}
         >
-          <Trash2 className="h-[23px] w-[23px] stroke-[2.1]" />
+          <Trash2 className="h-[26px] w-[26px] stroke-[2.1]" />
         </button>
       </footer>
     </div>
