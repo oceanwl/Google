@@ -67,6 +67,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const isPhotoDraggingRef = useRef<boolean>(false);
   const lastHapticSlotRef = useRef<number>(0);
   const forcedArmedRef = useRef<boolean>(false);
+  const forcedTargetSlotRef = useRef<number | null>(null);
   const hasScrolledInGestureRef = useRef<boolean>(false);
 
   const dragStartXRef = useRef<number>(0);
@@ -120,6 +121,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     scrollPosRef.current = 0;
     velocityRef.current = 0;
     snapTargetRef.current = null;
+    forcedTargetSlotRef.current = null;
     lastHapticSlotRef.current = 0;
     forcedArmedRef.current = false;
     setIsForcedArmed(false);
@@ -178,22 +180,36 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         pos += vel;
         vel *= 0.962; // Lower friction so scroll coasts noticeably longer and feels random/fair
 
-        // Check Heart trigger forced-photo insertion right before scrolling stops
+        // Arm forced-photo insertion only near the natural end of deceleration
+        // so forced scroll duration matches normal scroll duration
         if (
           forcedArmedRef.current &&
           forcedPhotoRef.current &&
           hasScrolledInGestureRef.current &&
-          Math.abs(vel) < 0.18
+          forcedTargetSlotRef.current === null &&
+          Math.abs(vel) < 0.055
         ) {
           const dir = vel >= 0 ? 1 : -1;
           const landingSlot =
-            Math.abs(vel) < 0.035 ? Math.round(pos) : Math.round(pos) + dir;
+            Math.abs(vel) < 0.028 ? Math.round(pos) : Math.round(pos) + dir;
           injectForcedAtSlot(landingSlot);
+          forcedTargetSlotRef.current = landingSlot;
           forcedArmedRef.current = false;
           setIsForcedArmed(false);
           hasScrolledInGestureRef.current = false;
-          vel = 0;
-          snapTargetRef.current = landingSlot;
+        }
+
+        if (forcedTargetSlotRef.current !== null) {
+          const target = forcedTargetSlotRef.current;
+          const dir = vel >= 0 ? 1 : -1;
+          const almostAtTarget =
+            dir > 0 ? pos >= target - 0.15 : pos <= target + 0.15;
+          if (almostAtTarget || Math.abs(vel) < 0.025) {
+            vel = 0;
+            snapTargetRef.current = target;
+            forcedTargetSlotRef.current = null;
+            hasScrolledInGestureRef.current = false;
+          }
         } else if (Math.abs(vel) < 0.025) {
           vel = 0;
           snapTargetRef.current = Math.round(pos);
@@ -246,16 +262,15 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       !isPhotoDraggingRef.current &&
       hasScrolledInGestureRef.current &&
       Math.abs(velocityRef.current) > 0.01 &&
-      Math.abs(velocityRef.current) < 0.22
+      Math.abs(velocityRef.current) < 0.055
     ) {
       const dir = velocityRef.current >= 0 ? 1 : -1;
       const landingSlot = Math.round(scrollPosRef.current) + dir;
       injectForcedAtSlot(landingSlot);
+      forcedTargetSlotRef.current = landingSlot;
       forcedArmedRef.current = false;
       setIsForcedArmed(false);
       hasScrolledInGestureRef.current = false;
-      velocityRef.current = 0;
-      snapTargetRef.current = landingSlot;
       ensureAnimationLoop();
     }
   }, [ensureAnimationLoop, injectForcedAtSlot]);
@@ -296,6 +311,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     isPhotoDraggingRef.current = true;
     velocityRef.current = 0;
     snapTargetRef.current = null;
+    forcedTargetSlotRef.current = null;
     photoStartXRef.current = e.clientX;
     photoStartYRef.current = e.clientY;
     photoStartTimeRef.current = performance.now();
@@ -381,6 +397,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     isDraggingRef.current = true;
     setIsPhotoSwipeActive(false);
     snapTargetRef.current = null;
+    forcedTargetSlotRef.current = null;
     velocityRef.current = 0;
     dragStartXRef.current = e.clientX;
     dragStartPosRef.current = scrollPosRef.current;
@@ -484,6 +501,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     setIsPhotoSwipeActive(false);
     hasScrolledInGestureRef.current = true;
     snapTargetRef.current = null;
+    forcedTargetSlotRef.current = null;
     const stepDelta = rawDelta / (THUMB_STEP * 1.6);
     const nextPos = scrollPosRef.current + stepDelta;
     scrollPosRef.current = nextPos;
@@ -592,10 +610,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         height: 'var(--app-h, 100dvh)',
       }}
     >
-      {/* Top Bar matching iOS Photos (lowered further by 0.5mm) */}
+      {/* Top Bar matching iOS Photos (lowered further by 1mm) */}
       <header
         className="relative z-30 flex items-center justify-between px-4 pb-2 shrink-0"
-        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 17.5px)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 21.3px)'}}
       >
         <button
           type="button"
@@ -842,7 +860,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                 top: 'calc(44% + 3.8px)',
                 transform: `translate3d(calc(-50% + ${translateX}px), -50%, 0)`,
               }}
-              className={`pointer-events-none absolute overflow-hidden rounded-[2px] bg-neutral-100 transition-shadow duration-100 ${
+              className={`pointer-events-none absolute overflow-hidden rounded-[4.5px] bg-neutral-100 transition-shadow duration-100 ${
                 isCenterSlot ? 'ring-1 ring-black/15 shadow-xs z-10' : 'opacity-95'
               }`}
             >
