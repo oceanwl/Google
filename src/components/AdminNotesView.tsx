@@ -2471,7 +2471,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               for (let i = 0; i < files.length; i++) {
                 const file = files[i];
                 if (!file.type.startsWith('image/')) continue;
-                const url = await optimizeImageForUpload(file, 1500);
+                const url = await optimizeImageForUpload(file, 1440);
                 const ts = file.lastModified || Date.now();
                 const {dateText, timeText} = formatPhotoTimestamp(ts);
                 newItems.push({

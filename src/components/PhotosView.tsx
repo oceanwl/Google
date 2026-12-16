@@ -24,11 +24,11 @@ interface PhotosViewProps {
   skipEnterAnimation?: boolean;
 }
 
-const THUMB_WIDTH = 18;
-const THUMB_HEIGHT = 30;
+const THUMB_WIDTH = 26;
+const THUMB_HEIGHT = 44;
 const THUMB_GAP = 2;
 const THUMB_STEP = THUMB_WIDTH + THUMB_GAP;
-const ACTIVE_SIDE_MARGIN = 7;
+const ACTIVE_SIDE_MARGIN = 10;
 
 const GLASS_CONTROL_CLASS =
   'bg-white/92 backdrop-blur-xl border border-neutral-300/80 shadow-[0_3px_12px_rgba(0,0,0,0.07),0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.95)]';
@@ -384,7 +384,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     if (photos.length === 0 && !isCurrentInjected) return [];
     const base = Math.round(renderPos);
     const slots: number[] = [];
-    for (let i = base - 14; i <= base + 14; i++) {
+    for (let i = base - 10; i <= base + 10; i++) {
       slots.push(i);
     }
     return slots;
@@ -458,8 +458,8 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     >
       {/* Top Bar matching iOS Photos */}
       <header
-        className="relative z-30 flex items-center justify-between px-4 pb-1.5 shrink-0"
-        style={{paddingTop: 'max(env(safe-area-inset-top), 8px)'}}
+        className="relative z-30 flex items-center justify-between px-4 pb-2 shrink-0"
+        style={{paddingTop: 'max(env(safe-area-inset-top), 12px)'}}
       >
         <button
           type="button"
@@ -554,7 +554,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             src={activePhoto.url}
             alt={activePhoto.label || 'Selected photo'}
             draggable={false}
-            className="h-full w-full max-w-[1000px] max-h-[1500px] object-cover select-none pointer-events-none"
+            className="h-full w-full object-contain select-none pointer-events-none"
           />
         ) : (
           <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-neutral-400">
@@ -616,7 +616,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerCancel={handleReelPointerUp}
         onWheel={handleReelWheel}
         aria-label="Photos thumbnail scrubber"
-        className={`relative h-[36px] w-full shrink-0 overflow-hidden bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
+        className={`relative h-[54px] w-full shrink-0 overflow-hidden bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
           folderTransition === 'out'
             ? 'opacity-0 translate-y-1.5'
             : 'opacity-100 translate-y-0'
@@ -666,8 +666,8 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
       {/* Bottom Toolbar: Share | (Heart, Info, Settings Sliders) | Delete */}
       <footer
-        className="relative z-30 flex items-center justify-between px-5 pt-1.5 shrink-0 bg-white"
-        style={{paddingBottom: 'max(env(safe-area-inset-bottom), 10px)'}}
+        className="relative z-30 flex items-center justify-between px-5 pt-2 shrink-0 bg-white"
+        style={{paddingBottom: 'max(env(safe-area-inset-bottom), 14px)'}}
       >
         {/* Bottom Left: Share */}
         <button
@@ -676,11 +676,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           aria-label="Share photo"
           className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
         >
-          <Share className="h-[23px] w-[23px] stroke-[2.1]" />
+          <Share className="h-[19px] w-[19px] stroke-[2]" />
         </button>
 
         {/* Bottom Center Pill: Heart, Info, Setting Sliders */}
-        <div className={`flex h-[44px] items-center gap-5 rounded-full ${GLASS_CONTROL_CLASS} px-4.5`}>
+        <div className={`flex h-[44px] items-center gap-6 rounded-full ${GLASS_CONTROL_CLASS} px-5`}>
           <button
             type="button"
             onClick={() => {
@@ -691,10 +691,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
               }));
             }}
             aria-label="Favorite photo"
-            className="flex h-[38px] w-[38px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
+            className="flex h-[36px] w-[36px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
           >
             <Heart
-              className={`h-[24px] w-[24px] stroke-[2.1] ${
+              className={`h-[20px] w-[20px] stroke-[2] ${
                 isLiked ? 'fill-red-500 text-red-500' : ''
               }`}
             />
@@ -704,11 +704,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             type="button"
             onClick={() => setShowInfoSheet((v) => !v)}
             aria-label="Photo info"
-            className={`flex h-[38px] w-[38px] items-center justify-center active:scale-90 transition-transform ${
+            className={`flex h-[36px] w-[36px] items-center justify-center active:scale-90 transition-transform ${
               showInfoSheet ? 'text-blue-600' : 'text-neutral-900'
             }`}
           >
-            <Info className="h-[24px] w-[24px] stroke-[2.1]" />
+            <Info className="h-[20px] w-[20px] stroke-[2]" />
           </button>
 
           {/* Setting button (2nd from bottom right) */}
@@ -716,9 +716,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             type="button"
             onClick={onOpenSetting}
             aria-label="Photo settings"
-            className="flex h-[38px] w-[38px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
+            className="flex h-[36px] w-[36px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
           >
-            <SlidersHorizontal className="h-[24px] w-[24px] stroke-[2.1]" />
+            <SlidersHorizontal className="h-[20px] w-[20px] stroke-[2]" />
           </button>
         </div>
 
@@ -730,7 +730,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           aria-label="Delete current photo"
           className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 disabled:opacity-40 active:scale-95 transition-transform`}
         >
-          <Trash2 className="h-[23px] w-[23px] stroke-[2.1]" />
+          <Trash2 className="h-[19px] w-[19px] stroke-[2]" />
         </button>
       </footer>
     </div>
