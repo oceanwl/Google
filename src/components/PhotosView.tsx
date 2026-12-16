@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {PhotoFolder, PhotoItem} from '../types';
 
 interface PhotosViewProps {
@@ -58,12 +58,12 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const [isForcedArmed, setIsForcedArmed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [folderTransition, setFolderTransition] = useState<'idle' | 'out' | 'in'>('idle');
+  const [isPhotoSwipeActive, setIsPhotoSwipeActive] = useState(false);
   const lastFullscreenToggleRef = useRef<number>(0);
   const rootTapRef = useRef<{pointerId: number; x: number; y: number} | null>(null);
 
-  // Continuous virtual slot position (ref-driven for 60/120fps) & integer anchor state
-  const [anchorSlot, setAnchorSlot] = useState<number>(0);
-  const anchorSlotRef = useRef<number>(0);
+  // Continuous virtual slot position & injected forced slots
+  const [renderPos, setRenderPos] = useState<number>(0);
   const [injectedSlots, setInjectedSlots] = useState<Record<number, PhotoItem>>({});
   const scrollPosRef = useRef<number>(0);
   const velocityRef = useRef<number>(0);
@@ -80,12 +80,6 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const dragDistanceRef = useRef<number>(0);
   const samplesRef = useRef<{x: number; t: number}[]>([]);
 
-  // Direct GPU DOM element registries for zero-re-render swipe & scroll transforms
-  const carouselSlideRefs = useRef<Map<number, HTMLDivElement>>(new Map());
-  const thumbItemRefs = useRef<Map<number, HTMLDivElement>>(new Map());
-  const photoBoxWidthRef = useRef<number>(390);
-  const lastTickTimeRef = useRef<number | null>(null);
-
   // Photo surface swipe & viewport measurement
   const mainViewportRef = useRef<HTMLDivElement | null>(null);
   const [mainViewportSize, setMainViewportSize] = useState<{width: number; height: number}>({
@@ -97,7 +91,6 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const photoStartTimeRef = useRef<number>(0);
   const photoStartSlotRef = useRef<number>(0);
   const photoMovedRef = useRef<boolean>(false);
-  const photoSamplesRef = useRef<{x: number; t: number}[]>([]);
 
   const rafRef = useRef<number | null>(null);
   const wheelEndTimerRef = useRef<number | null>(null);
@@ -128,52 +121,21 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
-  const applyScrollTransforms = useCallback((pos: number) => {
-    scrollPosRef.current = pos;
-    const stride = photoBoxWidthRef.current + SWIPE_SEPARATOR_WIDTH;
-
-    carouselSlideRefs.current.forEach((el, slotIdx) => {
-      const delta = slotIdx - pos;
-      const offsetPx = delta * stride;
-      el.style.transform = `translate3d(${offsetPx}px, 0, 0)`;
-    });
-
-    thumbItemRefs.current.forEach((el, slotIdx) => {
-      const delta = slotIdx - pos;
-      let extraGapPx = 0;
-      if (Math.abs(delta) >= 0.01) {
-        const sign = delta > 0 ? 1 : -1;
-        const factor = Math.min(1, Math.abs(delta));
-        extraGapPx = sign * ACTIVE_SIDE_MARGIN * factor;
-      }
-      const translateX = delta * THUMB_STEP + extraGapPx;
-      el.style.transform = `translate3d(calc(-50% + ${translateX}px), -50%, 0)`;
-    });
-
-    const nextAnchor = Math.round(pos);
-    if (nextAnchor !== anchorSlotRef.current) {
-      anchorSlotRef.current = nextAnchor;
-      setAnchorSlot(nextAnchor);
-    }
-  }, []);
-
   // Reset reel cleanly when folder changes
   useEffect(() => {
     scrollPosRef.current = 0;
-    anchorSlotRef.current = 0;
     velocityRef.current = 0;
     snapTargetRef.current = null;
     forcedTargetSlotRef.current = null;
     lastHapticSlotRef.current = 0;
     forcedArmedRef.current = false;
-    lastTickTimeRef.current = null;
     setIsForcedArmed(false);
+    setIsPhotoSwipeActive(false);
     setInjectedSlots({});
-    setAnchorSlot(0);
-    applyScrollTransforms(0);
+    setRenderPos(0);
     setShowInfoSheet(false);
     setIsFullscreen(false);
-  }, [activeFolder?.id, applyScrollTransforms]);
+  }, [activeFolder?.id]);
 
   useEffect(() => {
     onFullscreenChange?.(isFullscreen);
@@ -210,22 +172,15 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     });
   }, []);
 
-  // Time-normalized (60Hz / 120Hz) momentum & snap physics loop
+  // Momentum physics loop
   const ensureAnimationLoop = useCallback(() => {
     if (rafRef.current !== null) return;
-    lastTickTimeRef.current = null;
 
-    const tick = (now: number) => {
+    const tick = () => {
       if (isDraggingRef.current || isPhotoDraggingRef.current) {
         rafRef.current = null;
-        lastTickTimeRef.current = null;
         return;
       }
-
-      const prevTime = lastTickTimeRef.current ?? now - 16.6667;
-      lastTickTimeRef.current = now;
-      const dtMs = Math.min(36, Math.max(2, now - prevTime));
-      const dtFrames = dtMs / 16.6667;
 
       let pos = scrollPosRef.current;
       let vel = velocityRef.current;
@@ -233,20 +188,20 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
       if (snapTarget !== null) {
         const diff = snapTarget - pos;
-        if (Math.abs(diff) < 0.0015) {
+        if (Math.abs(diff) < 0.008) {
           pos = snapTarget;
           velocityRef.current = 0;
           snapTargetRef.current = null;
-          lastTickTimeRef.current = null;
-          applyScrollTransforms(pos);
+          scrollPosRef.current = pos;
+          setRenderPos(pos);
+          setIsPhotoSwipeActive(false);
           rafRef.current = null;
           return;
         }
-        const snapEase = 1 - Math.pow(1 - 0.28, dtFrames);
-        pos += diff * snapEase;
+        pos += diff * 0.24;
       } else {
-        pos += vel * dtFrames;
-        vel *= Math.pow(0.962, dtFrames); // Frame-rate independent coast duration
+        pos += vel;
+        vel *= 0.962; // Lower friction so scroll coasts noticeably longer and feels random/fair
 
         // Arm forced-photo insertion only near the natural end of deceleration
         // so forced scroll duration matches normal scroll duration
@@ -292,12 +247,13 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         triggerHaptic();
       }
 
-      applyScrollTransforms(pos);
+      scrollPosRef.current = pos;
+      setRenderPos(pos);
       rafRef.current = window.requestAnimationFrame(tick);
     };
 
     rafRef.current = window.requestAnimationFrame(tick);
-  }, [applyScrollTransforms, injectForcedAtSlot, triggerHaptic]);
+  }, [injectForcedAtSlot, triggerHaptic]);
 
   useEffect(() => {
     return () => {
@@ -355,7 +311,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     [injectedSlots, photos],
   );
 
-  const currentSlot = anchorSlot;
+  const currentSlot = Math.round(renderPos);
   const activePhoto = getPhotoAtSlot(currentSlot);
   const isCurrentInjected = Boolean(injectedSlots[currentSlot]);
 
@@ -370,26 +326,6 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       height: Math.round(height),
     };
   }, [mainViewportSize.height, mainViewportSize.width]);
-  photoBoxWidthRef.current = photoBoxDimensions.width;
-
-  // Preload and decode adjacent photos ahead of swipes to prevent GPU upload hitches
-  useEffect(() => {
-    if (typeof Image === 'undefined') return;
-    const urls = new Set<string>();
-    for (let offset = -3; offset <= 3; offset++) {
-      const item = getPhotoAtSlot(anchorSlot + offset);
-      if (item?.url) urls.add(item.url);
-    }
-    if (forcedPhoto?.url) urls.add(forcedPhoto.url);
-    urls.forEach((url) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = url;
-      if (typeof img.decode === 'function') {
-        img.decode().catch(() => {});
-      }
-    });
-  }, [anchorSlot, forcedPhoto, getPhotoAtSlot]);
 
   // Direct left/right swipe on the photo itself
   const handlePhotoPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -399,13 +335,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     velocityRef.current = 0;
     snapTargetRef.current = null;
     forcedTargetSlotRef.current = null;
-    const now = performance.now();
     photoStartXRef.current = e.clientX;
     photoStartYRef.current = e.clientY;
-    photoStartTimeRef.current = now;
+    photoStartTimeRef.current = performance.now();
     photoStartSlotRef.current = Math.round(scrollPosRef.current);
     photoMovedRef.current = false;
-    photoSamplesRef.current = [{x: e.clientX, t: now}];
   };
 
   const handlePhotoPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -413,23 +347,19 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     const dx = e.clientX - photoStartXRef.current;
     const dy = e.clientY - photoStartYRef.current;
 
-    if (!photoMovedRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+    if (!photoMovedRef.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
       photoMovedRef.current = true;
+      setIsPhotoSwipeActive(true);
       hasScrolledInGestureRef.current = true;
     }
 
     if (photoMovedRef.current) {
-      const frameWidth = Math.max(220, photoBoxWidthRef.current);
+      const frameWidth = Math.max(220, photoBoxDimensions.width);
       const stride = frameWidth + SWIPE_SEPARATOR_WIDTH;
       const clampedDelta = Math.max(-1.1, Math.min(1.1, -dx / stride));
       const nextPos = photoStartSlotRef.current + clampedDelta;
-      applyScrollTransforms(nextPos);
-    }
-
-    const now = performance.now();
-    photoSamplesRef.current.push({x: e.clientX, t: now});
-    if (photoSamplesRef.current.length > 8) {
-      photoSamplesRef.current = photoSamplesRef.current.filter((s) => now - s.t <= 90);
+      scrollPosRef.current = nextPos;
+      setRenderPos(nextPos);
     }
   };
 
@@ -472,24 +402,14 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       return;
     }
 
-    const now = performance.now();
     const dx = e.clientX - photoStartXRef.current;
-    const recent = photoSamplesRef.current.filter((s) => now - s.t <= 90);
-    let vx = 0;
-    if (recent.length >= 2) {
-      const first = recent[0];
-      const last = recent[recent.length - 1];
-      const dt = Math.max(8, last.t - first.t);
-      vx = (last.x - first.x) / dt;
-    } else {
-      const elapsed = Math.max(12, now - photoStartTimeRef.current);
-      vx = dx / elapsed;
-    }
+    const elapsed = Math.max(12, performance.now() - photoStartTimeRef.current);
+    const vx = dx / elapsed;
 
     let slotDelta = 0;
-    if (dx < -28 || vx < -0.22) {
+    if (dx < -32 || vx < -0.25) {
       slotDelta = 1;
-    } else if (dx > 28 || vx > 0.22) {
+    } else if (dx > 32 || vx > 0.25) {
       slotDelta = -1;
     }
 
@@ -507,6 +427,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       }
     }
 
+    setIsPhotoSwipeActive(true);
     snapTargetRef.current = targetSlot;
     ensureAnimationLoop();
   };
@@ -516,6 +437,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     if (photos.length === 0 && !forcedPhoto) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDraggingRef.current = true;
+    setIsPhotoSwipeActive(false);
     snapTargetRef.current = null;
     forcedTargetSlotRef.current = null;
     velocityRef.current = 0;
@@ -535,7 +457,8 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     }
 
     const nextPos = dragStartPosRef.current - dx / THUMB_STEP;
-    applyScrollTransforms(nextPos);
+    scrollPosRef.current = nextPos;
+    setRenderPos(nextPos);
 
     const rounded = Math.round(nextPos);
     if (rounded !== lastHapticSlotRef.current) {
@@ -617,12 +540,14 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const handleReelWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(rawDelta) < 0.5) return;
+    setIsPhotoSwipeActive(false);
     hasScrolledInGestureRef.current = true;
     snapTargetRef.current = null;
     forcedTargetSlotRef.current = null;
     const stepDelta = rawDelta / (THUMB_STEP * 1.6);
     const nextPos = scrollPosRef.current + stepDelta;
-    applyScrollTransforms(nextPos);
+    scrollPosRef.current = nextPos;
+    setRenderPos(nextPos);
     velocityRef.current = Math.max(-3.2, Math.min(3.2, stepDelta * 0.65));
 
     const rounded = Math.round(nextPos);
@@ -643,12 +568,13 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
   const visibleThumbSlots = useMemo(() => {
     if (photos.length === 0 && !isCurrentInjected) return [];
+    const base = Math.round(renderPos);
     const slots: number[] = [];
-    for (let i = anchorSlot - 10; i <= anchorSlot + 10; i++) {
+    for (let i = base - 10; i <= base + 10; i++) {
       slots.push(i);
     }
     return slots;
-  }, [anchorSlot, photos.length, isCurrentInjected]);
+  }, [renderPos, photos.length, isCurrentInjected]);
 
   const handleSwitchFolder = (folderId: string) => {
     setShowFolderMenu(false);
@@ -701,21 +627,17 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     }
   };
 
+  const swipeAnchor = Math.round(renderPos);
   const carouselSlots = useMemo(
     () => [
-      anchorSlot - 2,
-      anchorSlot - 1,
-      anchorSlot,
-      anchorSlot + 1,
-      anchorSlot + 2,
+      swipeAnchor - 2,
+      swipeAnchor - 1,
+      swipeAnchor,
+      swipeAnchor + 1,
+      swipeAnchor + 2,
     ],
-    [anchorSlot],
+    [swipeAnchor],
   );
-
-  // Sync newly mounted or resized slide/thumbnail transforms synchronously before paint
-  useLayoutEffect(() => {
-    applyScrollTransforms(scrollPosRef.current);
-  }, [anchorSlot, photoBoxDimensions.width, photos.length, isCurrentInjected, applyScrollTransforms]);
 
   return (
     <div
@@ -861,7 +783,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerMove={handlePhotoPointerMove}
         onPointerUp={handlePhotoPointerUp}
         onPointerCancel={handlePhotoPointerCancel}
-        className={`relative flex-1 min-h-0 w-full flex items-end justify-center pt-2 pb-[2px] overflow-hidden touch-none transition-[opacity,transform,background-color] duration-200 ease-out ${
+        className={`relative flex-1 min-h-0 w-full flex items-end justify-center pt-2 pb-[2px] overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
           isFullscreen ? 'bg-black' : 'bg-white'
         } ${
           folderTransition === 'out'
@@ -874,58 +796,54 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             style={{
               width: `${photoBoxDimensions.width}px`,
               height: `${photoBoxDimensions.height}px`,
-              contain: 'layout style paint',
             }}
-            className={`relative overflow-hidden transition-[background-color] duration-200 ease-out ${
+            className={`relative overflow-hidden transition-[width,height,background-color] duration-250 ease-out ${
               isFullscreen ? 'bg-black' : 'bg-white'
             }`}
           >
-            {carouselSlots.map((slotIdx) => {
-              const slotPhoto = getPhotoAtSlot(slotIdx);
-              if (!slotPhoto) return null;
-              const delta = slotIdx - scrollPosRef.current;
-              const offsetPx = delta * (photoBoxDimensions.width + SWIPE_SEPARATOR_WIDTH);
-              return (
-                <div
-                  key={slotIdx}
-                  ref={(el) => {
-                    if (el) {
-                      carouselSlideRefs.current.set(slotIdx, el);
-                    } else {
-                      carouselSlideRefs.current.delete(slotIdx);
-                    }
-                  }}
-                  style={{
-                    width: `${photoBoxDimensions.width}px`,
-                    height: `${photoBoxDimensions.height}px`,
-                    transform: `translate3d(${offsetPx}px, 0, 0)`,
-                    willChange: 'transform',
-                    backfaceVisibility: 'hidden',
-                    contain: 'layout style paint',
-                  }}
-                  className="absolute inset-0 select-none pointer-events-none"
-                >
-                  <img
-                    src={slotPhoto.url}
-                    alt={slotPhoto.label || 'Photo'}
-                    loading="eager"
-                    decoding="async"
-                    draggable={false}
-                    className="h-full w-full object-cover select-none pointer-events-none"
-                  />
-                  {/* 7mm wide separator between featured photos */}
+            {isPhotoSwipeActive ? (
+              carouselSlots.map((slotIdx) => {
+                const slotPhoto = getPhotoAtSlot(slotIdx);
+                if (!slotPhoto) return null;
+                const delta = slotIdx - renderPos;
+                const offsetPx = delta * (photoBoxDimensions.width + SWIPE_SEPARATOR_WIDTH);
+                return (
                   <div
+                    key={slotIdx}
                     style={{
-                      width: `${SWIPE_SEPARATOR_WIDTH}px`,
-                      right: `-${SWIPE_SEPARATOR_WIDTH}px`,
+                      width: `${photoBoxDimensions.width}px`,
+                      height: `${photoBoxDimensions.height}px`,
+                      transform: `translate3d(${offsetPx}px, 0, 0)`,
                     }}
-                    className={`absolute top-0 bottom-0 pointer-events-none transition-colors duration-200 ${
-                      isFullscreen ? 'bg-black' : 'bg-white'
-                    }`}
-                  />
-                </div>
-              );
-            })}
+                    className="absolute inset-0 select-none pointer-events-none"
+                  >
+                    <img
+                      src={slotPhoto.url}
+                      alt={slotPhoto.label || 'Photo'}
+                      draggable={false}
+                      className="h-full w-full object-cover select-none pointer-events-none"
+                    />
+                    {/* 7mm wide separator between featured photos */}
+                    <div
+                      style={{
+                        width: `${SWIPE_SEPARATOR_WIDTH}px`,
+                        right: `-${SWIPE_SEPARATOR_WIDTH}px`,
+                      }}
+                      className={`absolute top-0 bottom-0 pointer-events-none transition-colors duration-200 ${
+                        isFullscreen ? 'bg-black' : 'bg-white'
+                      }`}
+                    />
+                  </div>
+                );
+              })
+            ) : (
+              <img
+                src={activePhoto.url}
+                alt={activePhoto.label || 'Selected photo'}
+                draggable={false}
+                className="h-full w-full object-cover select-none pointer-events-none"
+              />
+            )}
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-neutral-400">
@@ -987,7 +905,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerCancel={handleReelPointerUp}
         onWheel={handleReelWheel}
         aria-label="Photos thumbnail scrubber"
-        className={`relative h-[40px] w-full shrink-0 overflow-x-clip overflow-y-visible touch-none cursor-grab active:cursor-grabbing transition-[opacity,transform,background-color] duration-200 ease-out ${
+        className={`relative h-[40px] w-full shrink-0 overflow-x-clip overflow-y-visible touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
           isFullscreen
             ? 'bg-black opacity-0 pointer-events-none'
             : 'bg-white opacity-100'
@@ -1001,8 +919,8 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           const item = getPhotoAtSlot(slotIdx);
           if (!item) return null;
 
-          const delta = slotIdx - scrollPosRef.current;
-          const isCenterSlot = slotIdx === anchorSlot;
+          const delta = slotIdx - renderPos;
+          const isCenterSlot = Math.abs(delta) < 0.5;
 
           // Match iOS scrubber spacing: centered thumbnail stands slightly separated with horizontal whitespace
           let extraGapPx = 0;
@@ -1017,31 +935,20 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           return (
             <div
               key={slotIdx}
-              ref={(el) => {
-                if (el) {
-                  thumbItemRefs.current.set(slotIdx, el);
-                } else {
-                  thumbItemRefs.current.delete(slotIdx);
-                }
-              }}
               style={{
                 width: `${THUMB_WIDTH}px`,
                 height: `${THUMB_HEIGHT}px`,
                 left: '50%',
                 top: 'calc(44% + 3.8px)',
                 transform: `translate3d(calc(-50% + ${translateX}px), -50%, 0)`,
-                willChange: 'transform',
-                backfaceVisibility: 'hidden',
               }}
-              className={`pointer-events-none absolute overflow-hidden rounded-[4.5px] bg-neutral-100 ${
+              className={`pointer-events-none absolute overflow-hidden rounded-[4.5px] bg-neutral-100 transition-shadow duration-100 ${
                 isCenterSlot ? 'ring-1 ring-black/15 shadow-xs z-10' : 'opacity-95'
               }`}
             >
               <img
                 src={item.url}
                 alt=""
-                loading="eager"
-                decoding="async"
                 draggable={false}
                 className="h-full w-full object-cover"
               />
@@ -1065,7 +972,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
       {/* Bottom Toolbar: Bigger Pillboxes & Icons */}
       <footer
-        className={`relative z-30 flex items-center justify-between px-5 pt-2 shrink-0 transition-[opacity,background-color] duration-200 ${
+        className={`relative z-30 flex items-center justify-between px-5 pt-2 shrink-0 transition-all duration-200 ${
           isFullscreen
             ? 'bg-black opacity-0 pointer-events-none'
             : 'bg-white opacity-100'

@@ -606,8 +606,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     return (
       <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-white text-neutral-900 animate-slide-in-left">
         <header
-          className="sticky top-0 z-30 w-full box-border flex items-center justify-between border-b border-neutral-100 bg-white px-2 pb-2"
-          style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)'}}
+          className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-100 bg-white/95 px-2 pb-2 backdrop-blur-md"
+          style={{paddingTop: 'max(env(safe-area-inset-top), 14px)'}}
         >
           <button
             type="button"
@@ -799,11 +799,9 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   // UNIFIED SETTING PAGE WITH FUNCTION DROPDOWN
   return (
     <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-[#F0F4F8] text-neutral-900">
-      <header
-        className="sticky top-0 z-30 w-full box-border bg-[#F0F4F8] px-3 sm:px-5 pb-2.5"
-        style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)'}}
-      >
-        <div className="mx-auto flex w-full max-w-4xl items-center justify-between px-1">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-5 pb-24 safe-pt">
+        {/* Header row: "Setting" title with "<" button immediately after */}
+        <div className="flex items-center justify-between px-1 pt-3 sm:pt-5">
           <div className="flex items-center gap-3">
             <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight text-neutral-900">
               Setting
@@ -819,8 +817,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
           </div>
           <PWAInstallButton variant="compact" />
         </div>
-      </header>
-      <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-5 pb-24">
 
         {/* Dropdown Selection for Different Setting Functions */}
         <div className="mt-3.5 px-0.5">
