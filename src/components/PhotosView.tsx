@@ -7,7 +7,6 @@ import {
   Share,
   SlidersHorizontal,
   Trash2,
-  Check,
   X,
 } from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -24,11 +23,11 @@ interface PhotosViewProps {
   skipEnterAnimation?: boolean;
 }
 
-const THUMB_WIDTH = 26;
-const THUMB_HEIGHT = 44;
+const THUMB_WIDTH = 18;
+const THUMB_HEIGHT = 30;
 const THUMB_GAP = 2;
 const THUMB_STEP = THUMB_WIDTH + THUMB_GAP;
-const ACTIVE_SIDE_MARGIN = 10;
+const ACTIVE_SIDE_MARGIN = 7;
 
 const GLASS_CONTROL_CLASS =
   'bg-white/92 backdrop-blur-xl border border-neutral-300/80 shadow-[0_3px_12px_rgba(0,0,0,0.07),0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.95)]';
@@ -53,8 +52,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
   const [showFolderMenu, setShowFolderMenu] = useState(false);
   const [showInfoSheet, setShowInfoSheet] = useState(false);
-  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [isForcedArmed, setIsForcedArmed] = useState(false);
   const [folderTransition, setFolderTransition] = useState<'idle' | 'out' | 'in'>('idle');
+  const [isPhotoSwipeActive, setIsPhotoSwipeActive] = useState(false);
 
   // Continuous virtual slot position & injected forced slots
   const [renderPos, setRenderPos] = useState<number>(0);
@@ -63,6 +63,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const velocityRef = useRef<number>(0);
   const snapTargetRef = useRef<number | null>(null);
   const isDraggingRef = useRef<boolean>(false);
+  const isPhotoDraggingRef = useRef<boolean>(false);
   const lastHapticSlotRef = useRef<number>(0);
   const forcedArmedRef = useRef<boolean>(false);
   const hasScrolledInGestureRef = useRef<boolean>(false);
@@ -71,6 +72,15 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const dragStartPosRef = useRef<number>(0);
   const dragDistanceRef = useRef<number>(0);
   const samplesRef = useRef<{x: number; t: number}[]>([]);
+
+  // Photo surface swipe tracking
+  const mainViewportRef = useRef<HTMLDivElement | null>(null);
+  const photoStartXRef = useRef<number>(0);
+  const photoStartYRef = useRef<number>(0);
+  const photoStartTimeRef = useRef<number>(0);
+  const photoStartSlotRef = useRef<number>(0);
+  const photoMovedRef = useRef<boolean>(false);
+
   const rafRef = useRef<number | null>(null);
   const wheelEndTimerRef = useRef<number | null>(null);
   const switchTimerOutRef = useRef<number | null>(null);
@@ -88,6 +98,8 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     snapTargetRef.current = null;
     lastHapticSlotRef.current = 0;
     forcedArmedRef.current = false;
+    setIsForcedArmed(false);
+    setIsPhotoSwipeActive(false);
     setInjectedSlots({});
     setRenderPos(0);
     setShowInfoSheet(false);
@@ -116,7 +128,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     if (rafRef.current !== null) return;
 
     const tick = () => {
-      if (isDraggingRef.current) {
+      if (isDraggingRef.current || isPhotoDraggingRef.current) {
         rafRef.current = null;
         return;
       }
@@ -133,10 +145,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           snapTargetRef.current = null;
           scrollPosRef.current = pos;
           setRenderPos(pos);
+          setIsPhotoSwipeActive(false);
           rafRef.current = null;
           return;
         }
-        pos += diff * 0.22;
+        pos += diff * 0.24;
       } else {
         pos += vel;
         vel *= 0.935;
@@ -153,6 +166,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             Math.abs(vel) < 0.035 ? Math.round(pos) : Math.round(pos) + dir;
           injectForcedAtSlot(landingSlot);
           forcedArmedRef.current = false;
+          setIsForcedArmed(false);
           hasScrolledInGestureRef.current = false;
           vel = 0;
           snapTargetRef.current = landingSlot;
@@ -195,43 +209,31 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     };
   }, []);
 
-  // Volume Down listener: arm the next scroll (or active scroll) to land on forced image
-  useEffect(() => {
-    const armForcedPhoto = () => {
-      if (!forcedPhotoRef.current) return;
-      forcedArmedRef.current = true;
-      // If a scroll is already actively decelerating right now, insert right before it stops
-      if (
-        !isDraggingRef.current &&
-        hasScrolledInGestureRef.current &&
-        Math.abs(velocityRef.current) > 0.01 &&
-        Math.abs(velocityRef.current) < 0.22
-      ) {
-        const dir = velocityRef.current >= 0 ? 1 : -1;
-        const landingSlot = Math.round(scrollPosRef.current) + dir;
-        injectForcedAtSlot(landingSlot);
-        forcedArmedRef.current = false;
-        hasScrolledInGestureRef.current = false;
-        velocityRef.current = 0;
-        snapTargetRef.current = landingSlot;
-        ensureAnimationLoop();
-      }
-    };
+  // Heart button trigger: arm or disarm forced photo for the next scroll/swipe
+  const handleToggleForcedArm = useCallback(() => {
+    if (!forcedPhotoRef.current) return;
+    const nextArmed = !forcedArmedRef.current;
+    forcedArmedRef.current = nextArmed;
+    setIsForcedArmed(nextArmed);
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === 'AudioVolumeDown' ||
-        e.key === 'VolumeDown' ||
-        e.code === 'AudioVolumeDown'
-      ) {
-        armForcedPhoto();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
+    if (
+      nextArmed &&
+      !isDraggingRef.current &&
+      !isPhotoDraggingRef.current &&
+      hasScrolledInGestureRef.current &&
+      Math.abs(velocityRef.current) > 0.01 &&
+      Math.abs(velocityRef.current) < 0.22
+    ) {
+      const dir = velocityRef.current >= 0 ? 1 : -1;
+      const landingSlot = Math.round(scrollPosRef.current) + dir;
+      injectForcedAtSlot(landingSlot);
+      forcedArmedRef.current = false;
+      setIsForcedArmed(false);
+      hasScrolledInGestureRef.current = false;
+      velocityRef.current = 0;
+      snapTargetRef.current = landingSlot;
+      ensureAnimationLoop();
+    }
   }, [ensureAnimationLoop, injectForcedAtSlot]);
 
   // Helper to resolve which photo appears at any virtual slot index
@@ -251,11 +253,99 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const activePhoto = getPhotoAtSlot(currentSlot);
   const isCurrentInjected = Boolean(injectedSlots[currentSlot]);
 
+  // Direct left/right swipe on the photo itself
+  const handlePhotoPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!activePhoto) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    isPhotoDraggingRef.current = true;
+    velocityRef.current = 0;
+    snapTargetRef.current = null;
+    photoStartXRef.current = e.clientX;
+    photoStartYRef.current = e.clientY;
+    photoStartTimeRef.current = performance.now();
+    photoStartSlotRef.current = Math.round(scrollPosRef.current);
+    photoMovedRef.current = false;
+  };
+
+  const handlePhotoPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPhotoDraggingRef.current) return;
+    const dx = e.clientX - photoStartXRef.current;
+    const dy = e.clientY - photoStartYRef.current;
+
+    if (!photoMovedRef.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      photoMovedRef.current = true;
+      setIsPhotoSwipeActive(true);
+      hasScrolledInGestureRef.current = true;
+    }
+
+    if (photoMovedRef.current) {
+      const frameWidth = Math.max(
+        220,
+        mainViewportRef.current?.getBoundingClientRect().width ?? 390,
+      );
+      const clampedDelta = Math.max(-1.1, Math.min(1.1, -dx / frameWidth));
+      const nextPos = photoStartSlotRef.current + clampedDelta;
+      scrollPosRef.current = nextPos;
+      setRenderPos(nextPos);
+    }
+  };
+
+  const handlePhotoPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPhotoDraggingRef.current) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // safe
+    }
+    isPhotoDraggingRef.current = false;
+
+    if (!photoMovedRef.current) {
+      if (showFolderMenu) {
+        setShowFolderMenu(false);
+        return;
+      }
+      if (showInfoSheet) {
+        setShowInfoSheet(false);
+      }
+      return;
+    }
+
+    const dx = e.clientX - photoStartXRef.current;
+    const elapsed = Math.max(12, performance.now() - photoStartTimeRef.current);
+    const vx = dx / elapsed;
+
+    let slotDelta = 0;
+    if (dx < -32 || vx < -0.25) {
+      slotDelta = 1;
+    } else if (dx > 32 || vx > 0.25) {
+      slotDelta = -1;
+    }
+
+    const targetSlot = photoStartSlotRef.current + slotDelta;
+    if (slotDelta !== 0) {
+      if (forcedArmedRef.current && forcedPhotoRef.current) {
+        injectForcedAtSlot(targetSlot);
+        forcedArmedRef.current = false;
+        setIsForcedArmed(false);
+        hasScrolledInGestureRef.current = false;
+      }
+      if (targetSlot !== lastHapticSlotRef.current) {
+        lastHapticSlotRef.current = targetSlot;
+        triggerHaptic();
+      }
+    }
+
+    setIsPhotoSwipeActive(true);
+    snapTargetRef.current = targetSlot;
+    ensureAnimationLoop();
+  };
+
   // Pointer handlers for thumbnail reel scrubbing
   const handleReelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (photos.length === 0 && !forcedPhoto) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDraggingRef.current = true;
+    setIsPhotoSwipeActive(false);
     snapTargetRef.current = null;
     velocityRef.current = 0;
     dragStartXRef.current = e.clientX;
@@ -316,10 +406,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       forcedArmedRef.current &&
       forcedPhotoRef.current
     ) {
-      // Slow drag release while Volume Down was armed: insert right before stopping
+      // Slow drag release while Heart trigger was armed: insert right before stopping
       const landingSlot = Math.round(scrollPosRef.current);
       injectForcedAtSlot(landingSlot);
       forcedArmedRef.current = false;
+      setIsForcedArmed(false);
       hasScrolledInGestureRef.current = false;
       snapTargetRef.current = landingSlot;
       ensureAnimationLoop();
@@ -356,6 +447,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const handleReelWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(rawDelta) < 0.5) return;
+    setIsPhotoSwipeActive(false);
     hasScrolledInGestureRef.current = true;
     snapTargetRef.current = null;
     const stepDelta = rawDelta / (THUMB_STEP * 1.6);
@@ -441,7 +533,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     }
   };
 
-  const isLiked = activePhoto ? Boolean(likedIds[activePhoto.id]) : false;
+  const swipeAnchor = Math.round(renderPos);
+  const carouselSlots = useMemo(
+    () => [swipeAnchor - 1, swipeAnchor, swipeAnchor + 1],
+    [swipeAnchor],
+  );
 
   return (
     <div
@@ -456,10 +552,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         height: 'var(--app-h, 100dvh)',
       }}
     >
-      {/* Top Bar matching iOS Photos */}
+      {/* Top Bar matching iOS Photos (lowered by ~2mm) */}
       <header
         className="relative z-30 flex items-center justify-between px-4 pb-2 shrink-0"
-        style={{paddingTop: 'max(env(safe-area-inset-top), 12px)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 8px)'}}
       >
         <button
           type="button"
@@ -516,21 +612,30 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                         key={folder.id}
                         type="button"
                         onClick={() => handleSwitchFolder(folder.id)}
-                        className="flex min-h-[44px] w-full items-center justify-between px-3.5 py-2 text-left text-[15px] text-neutral-900 hover:bg-neutral-100/80 active:bg-neutral-100"
+                        className={`flex min-h-[44px] w-full items-center justify-between px-3.5 py-2 text-left text-[15px] hover:bg-neutral-100/80 active:bg-neutral-100 ${
+                          isSelected ? 'bg-neutral-100/70' : ''
+                        }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="truncate font-medium">
+                          <span
+                            className={`truncate ${
+                              isSelected
+                                ? 'font-bold text-neutral-950'
+                                : 'font-normal text-neutral-800'
+                            }`}
+                          >
                             {folder.name || 'Untitled'}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0 pl-2">
-                          <span className="text-xs text-neutral-400 tabular-nums">
-                            {folder.photos.length}
-                          </span>
-                          {isSelected && (
-                            <Check className="h-4 w-4 text-blue-600 stroke-[2.5]" />
-                          )}
-                        </div>
+                        <span
+                          className={`text-xs tabular-nums shrink-0 pl-2 ${
+                            isSelected
+                              ? 'font-bold text-neutral-700'
+                              : 'font-normal text-neutral-400'
+                          }`}
+                        >
+                          {folder.photos.length}
+                        </span>
                       </button>
                     );
                   })}
@@ -541,21 +646,48 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         </div>
       </header>
 
-      {/* Main Center Photo Area */}
+      {/* Main Center Photo Area (lowered ~2mm; swiping left/right navigates pictures) */}
       <main
-        className={`relative flex-1 min-h-0 w-full flex items-center justify-center bg-white overflow-hidden transition-all duration-200 ease-out ${
+        ref={mainViewportRef}
+        onPointerDown={handlePhotoPointerDown}
+        onPointerMove={handlePhotoPointerMove}
+        onPointerUp={handlePhotoPointerUp}
+        onPointerCancel={handlePhotoPointerUp}
+        className={`relative flex-1 min-h-0 w-full flex items-center justify-center pt-2 bg-white overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
           folderTransition === 'out'
             ? 'opacity-0 scale-[0.97]'
             : 'opacity-100 scale-100'
         }`}
       >
         {activePhoto ? (
-          <img
-            src={activePhoto.url}
-            alt={activePhoto.label || 'Selected photo'}
-            draggable={false}
-            className="h-full w-full object-contain select-none pointer-events-none"
-          />
+          isPhotoSwipeActive ? (
+            <div className="relative h-full w-full max-w-[1000px] max-h-[1500px] overflow-hidden">
+              {carouselSlots.map((slotIdx) => {
+                const slotPhoto = getPhotoAtSlot(slotIdx);
+                if (!slotPhoto) return null;
+                const translatePct = (slotIdx - renderPos) * 100;
+                return (
+                  <img
+                    key={slotIdx}
+                    src={slotPhoto.url}
+                    alt={slotPhoto.label || 'Photo'}
+                    draggable={false}
+                    style={{
+                      transform: `translate3d(${translatePct}%, 0, 0)`,
+                    }}
+                    className="absolute inset-0 h-full w-full object-contain select-none pointer-events-none"
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <img
+              src={activePhoto.url}
+              alt={activePhoto.label || 'Selected photo'}
+              draggable={false}
+              className="h-full w-full max-w-[1000px] max-h-[1500px] object-contain select-none pointer-events-none"
+            />
+          )
         ) : (
           <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-neutral-400">
             <ImageIcon className="h-12 w-12 stroke-[1.4]" />
@@ -616,7 +748,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerCancel={handleReelPointerUp}
         onWheel={handleReelWheel}
         aria-label="Photos thumbnail scrubber"
-        className={`relative h-[54px] w-full shrink-0 overflow-hidden bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
+        className={`relative h-[38px] w-full shrink-0 overflow-hidden bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
           folderTransition === 'out'
             ? 'opacity-0 translate-y-1.5'
             : 'opacity-100 translate-y-0'
@@ -646,7 +778,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                 width: `${THUMB_WIDTH}px`,
                 height: `${THUMB_HEIGHT}px`,
                 left: '50%',
-                top: '50%',
+                top: '44%',
                 transform: `translate3d(calc(-50% + ${translateX}px), -50%, 0)`,
               }}
               className={`pointer-events-none absolute overflow-hidden rounded-[2px] bg-neutral-100 transition-shadow duration-100 ${
@@ -662,6 +794,13 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             </div>
           );
         })}
+
+        {isForcedArmed && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-[0.5px] left-1/2 -translate-x-1/2 z-20 h-[2.5px] w-[2.5px] rounded-full bg-neutral-300/60"
+          />
+        )}
       </div>
 
       {/* Bottom Toolbar: Share | (Heart, Info, Settings Sliders) | Delete */}
@@ -676,39 +815,29 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           aria-label="Share photo"
           className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
         >
-          <Share className="h-[19px] w-[19px] stroke-[2]" />
+          <Share className="h-[23px] w-[23px] stroke-[2.1]" />
         </button>
 
         {/* Bottom Center Pill: Heart, Info, Setting Sliders */}
         <div className={`flex h-[44px] items-center gap-6 rounded-full ${GLASS_CONTROL_CLASS} px-5`}>
           <button
             type="button"
-            onClick={() => {
-              if (!activePhoto) return;
-              setLikedIds((prev) => ({
-                ...prev,
-                [activePhoto.id]: !prev[activePhoto.id],
-              }));
-            }}
+            onClick={handleToggleForcedArm}
             aria-label="Favorite photo"
-            className="flex h-[36px] w-[36px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
+            className="flex h-[38px] w-[38px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
           >
-            <Heart
-              className={`h-[20px] w-[20px] stroke-[2] ${
-                isLiked ? 'fill-red-500 text-red-500' : ''
-              }`}
-            />
+            <Heart className="h-[24px] w-[24px] stroke-[2.1]" />
           </button>
 
           <button
             type="button"
             onClick={() => setShowInfoSheet((v) => !v)}
             aria-label="Photo info"
-            className={`flex h-[36px] w-[36px] items-center justify-center active:scale-90 transition-transform ${
+            className={`flex h-[38px] w-[38px] items-center justify-center active:scale-90 transition-transform ${
               showInfoSheet ? 'text-blue-600' : 'text-neutral-900'
             }`}
           >
-            <Info className="h-[20px] w-[20px] stroke-[2]" />
+            <Info className="h-[24px] w-[24px] stroke-[2.1]" />
           </button>
 
           {/* Setting button (2nd from bottom right) */}
@@ -716,9 +845,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             type="button"
             onClick={onOpenSetting}
             aria-label="Photo settings"
-            className="flex h-[36px] w-[36px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
+            className="flex h-[38px] w-[38px] items-center justify-center text-neutral-900 active:scale-90 transition-transform"
           >
-            <SlidersHorizontal className="h-[20px] w-[20px] stroke-[2]" />
+            <SlidersHorizontal className="h-[24px] w-[24px] stroke-[2.1]" />
           </button>
         </div>
 
@@ -730,7 +859,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           aria-label="Delete current photo"
           className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 disabled:opacity-40 active:scale-95 transition-transform`}
         >
-          <Trash2 className="h-[19px] w-[19px] stroke-[2]" />
+          <Trash2 className="h-[23px] w-[23px] stroke-[2.1]" />
         </button>
       </footer>
     </div>

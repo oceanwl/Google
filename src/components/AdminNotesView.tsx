@@ -2471,7 +2471,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               for (let i = 0; i < files.length; i++) {
                 const file = files[i];
                 if (!file.type.startsWith('image/')) continue;
-                const url = await optimizeImageForUpload(file, 1440);
+                const url = await optimizeImageForUpload(file, 1500);
                 const ts = file.lastModified || Date.now();
                 const {dateText, timeText} = formatPhotoTimestamp(ts);
                 newItems.push({
@@ -2585,7 +2585,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         Photos Settings
                       </h2>
                       <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-                        Create folders, upload album images, and select 1 forced image per folder triggered on the next scroll after Volume Down.
+                        Create folders, upload album images, and select 1 forced image per folder triggered on the next scroll after pressing the Heart button.
                       </p>
                     </div>
                   </div>
