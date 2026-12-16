@@ -737,20 +737,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             : 'animate-app-enter'
       }`}
     >
-      <div
-        aria-hidden="true"
-        className="fixed top-0 left-0 right-0 z-30 w-full box-border bg-black pointer-events-none"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          height: 'calc(env(safe-area-inset-top, 0px) + 8px)',
-        }}
-      />
       <main
         aria-label="Calculator"
         className="relative mx-auto flex h-full w-full max-w-[440px] flex-col justify-between bg-black text-white select-none overflow-hidden"
       style={{
         paddingTop:
-          'max(calc(env(safe-area-inset-top, 0px) + 14px), calc(var(--app-h, 100dvh) * 0.06), 44px)',
+          'max(calc(env(safe-area-inset-top, 0px) + 20px), calc(var(--app-h, 100dvh) * 0.074), 64px)',
         paddingBottom:
           'max(calc(var(--app-h, 100dvh) * 0.068), calc(env(safe-area-inset-bottom, 0px) + 24px))',
         paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',

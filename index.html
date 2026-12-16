@@ -25,6 +25,7 @@
     <meta name="format-detection" content="telephone=no" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Google" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -34,32 +35,9 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <style>
-      html {
-        overscroll-behavior-y: none;
-      }
-      .pwa-first-paint-bar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        width: 100%;
-        box-sizing: border-box;
-        padding-top: env(safe-area-inset-top, 0px);
-        background-color: #072462;
-        z-index: 45;
-        pointer-events: none;
-      }
-    </style>
   </head>
   <body class="bg-[#072462] text-neutral-900 antialiased selection:bg-amber-200 selection:text-neutral-900">
-    <div id="pwa-status-bar-fill" class="pwa-first-paint-bar" aria-hidden="true"></div>
-    <div id="root">
-      <header
-        style="position:fixed;top:0;left:0;right:0;width:100%;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);height:calc(env(safe-area-inset-top,0px) + 52px);background:#072462;z-index:20;"
-        aria-hidden="true"
-      ></header>
-    </div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
