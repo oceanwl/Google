@@ -816,7 +816,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                 width: `${THUMB_WIDTH}px`,
                 height: `${THUMB_HEIGHT}px`,
                 left: '50%',
-                top: '44%',
+                top: 'calc(44% + 3.8px)',
                 transform: `translate3d(calc(-50% + ${translateX}px), -50%, 0)`,
               }}
               className={`pointer-events-none absolute overflow-hidden rounded-[2px] bg-neutral-100 transition-shadow duration-100 ${
@@ -836,7 +836,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         {isForcedArmed && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-[0.5px] left-1/2 -translate-x-1/2 z-20 h-[2.5px] w-[2.5px] rounded-full bg-neutral-300/60"
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 h-[2.5px] w-[2.5px] rounded-full bg-neutral-300/60"
+            style={{
+              top: 'calc(44% + 3.8px + 16.5px)',
+            }}
           />
         )}
       </div>
