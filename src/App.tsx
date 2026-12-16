@@ -102,6 +102,7 @@ export default function App() {
   >([]);
 
   const [lockedRotationDeg, setLockedRotationDeg] = useState<number | null>(null);
+  const [isPhotosFullscreen, setIsPhotosFullscreen] = useState(false);
 
   // Update status bar styling across all pages
   useEffect(() => {
@@ -109,7 +110,8 @@ export default function App() {
     if (mode === 'home') bg = '#072462';
     else if (mode === 'admin') bg = '#F0F4F8';
     else if (mode === 'calculator') bg = '#000000';
-    else if (mode === 'search' || mode === 'photos') bg = '#ffffff';
+    else if (mode === 'search') bg = '#ffffff';
+    else if (mode === 'photos') bg = isPhotosFullscreen ? '#000000' : '#ffffff';
     else if (mode === 'lock-screen') {
       bg =
         lockScreenSettings.wallpaperPreset === 'ocean'
@@ -132,7 +134,7 @@ export default function App() {
     if (statusBarMeta) {
       statusBarMeta.setAttribute('content', 'black-translucent');
     }
-  }, [lockScreenSettings.wallpaperPreset, mode]);
+  }, [isPhotosFullscreen, lockScreenSettings.wallpaperPreset, mode]);
 
   useEffect(() => {
     let active = true;
@@ -207,6 +209,9 @@ export default function App() {
   }, []);
 
   const transitionToMode = (nextMode: AppMode) => {
+    if (nextMode !== 'photos') {
+      setIsPhotosFullscreen(false);
+    }
     if (exitTimerRef.current !== null) {
       window.clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
@@ -556,6 +561,7 @@ export default function App() {
           onDeletePhoto={handleDeletePhotoFromFolder}
           isExiting={exitingMode === 'photos'}
           skipEnterAnimation={skipEnterForApp}
+          onFullscreenChange={setIsPhotosFullscreen}
           onBackToHome={() => transitionToMode('home')}
           onOpenSetting={() => {
             setAdminInitialTab('photos');

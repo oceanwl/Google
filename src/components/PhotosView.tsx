@@ -21,6 +21,7 @@ interface PhotosViewProps {
   onOpenSetting: () => void;
   isExiting?: boolean;
   skipEnterAnimation?: boolean;
+  onFullscreenChange?: (fullscreen: boolean) => void;
 }
 
 const THUMB_WIDTH = 18;
@@ -42,6 +43,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   onOpenSetting,
   isExiting = false,
   skipEnterAnimation = false,
+  onFullscreenChange,
 }) => {
   const activeFolder = useMemo(
     () => folders.find((f) => f.id === activeFolderId) ?? folders[0],
@@ -54,8 +56,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const [showFolderMenu, setShowFolderMenu] = useState(false);
   const [showInfoSheet, setShowInfoSheet] = useState(false);
   const [isForcedArmed, setIsForcedArmed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [folderTransition, setFolderTransition] = useState<'idle' | 'out' | 'in'>('idle');
   const [isPhotoSwipeActive, setIsPhotoSwipeActive] = useState(false);
+  const suppressRootClickRef = useRef<boolean>(false);
 
   // Continuous virtual slot position & injected forced slots
   const [renderPos, setRenderPos] = useState<number>(0);
@@ -129,7 +133,18 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     setInjectedSlots({});
     setRenderPos(0);
     setShowInfoSheet(false);
+    setIsFullscreen(false);
   }, [activeFolder?.id]);
+
+  useEffect(() => {
+    onFullscreenChange?.(isFullscreen);
+  }, [isFullscreen, onFullscreenChange]);
+
+  useEffect(() => {
+    return () => {
+      onFullscreenChange?.(false);
+    };
+  }, [onFullscreenChange]);
 
   const triggerHaptic = useCallback(() => {
     try {
@@ -350,15 +365,29 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     isPhotoDraggingRef.current = false;
 
     if (!photoMovedRef.current) {
+      suppressRootClickRef.current = true;
+      window.setTimeout(() => {
+        suppressRootClickRef.current = false;
+      }, 0);
+
       if (showFolderMenu) {
         setShowFolderMenu(false);
         return;
       }
       if (showInfoSheet) {
         setShowInfoSheet(false);
+        return;
+      }
+      if (activePhoto) {
+        setIsFullscreen((prev) => !prev);
       }
       return;
     }
+
+    suppressRootClickRef.current = true;
+    window.setTimeout(() => {
+      suppressRootClickRef.current = false;
+    }, 0);
 
     const dx = e.clientX - photoStartXRef.current;
     const elapsed = Math.max(12, performance.now() - photoStartTimeRef.current);
@@ -599,7 +628,14 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-30 flex flex-col bg-white text-neutral-900 select-none ${
+      onClick={() => {
+        if (isFullscreen && !suppressRootClickRef.current) {
+          setIsFullscreen(false);
+        }
+      }}
+      className={`fixed inset-0 z-30 flex flex-col select-none transition-colors duration-200 ${
+        isFullscreen ? 'bg-black text-white' : 'bg-white text-neutral-900'
+      } ${
         isExiting
           ? 'animate-app-exit pointer-events-none'
           : skipEnterAnimation
@@ -612,7 +648,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     >
       {/* Top Bar matching iOS Photos (lowered further by 1mm) */}
       <header
-        className="relative z-30 flex items-center justify-between px-4 pb-2 shrink-0"
+        className={`relative z-30 flex items-center justify-between px-4 pb-2 shrink-0 transition-opacity duration-200 ${
+          isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
         style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 21.3px)'}}
       >
         <button
@@ -711,7 +749,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerMove={handlePhotoPointerMove}
         onPointerUp={handlePhotoPointerUp}
         onPointerCancel={handlePhotoPointerUp}
-        className={`relative flex-1 min-h-0 w-full flex items-end justify-center pt-2 pb-[2px] bg-white overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
+        className={`relative flex-1 min-h-0 w-full flex items-end justify-center pt-2 pb-[2px] overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
+          isFullscreen ? 'bg-black' : 'bg-white'
+        } ${
           folderTransition === 'out'
             ? 'opacity-0 scale-[0.97]'
             : 'opacity-100 scale-100'
@@ -723,7 +763,9 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
               width: `${photoBoxDimensions.width}px`,
               height: `${photoBoxDimensions.height}px`,
             }}
-            className="relative overflow-hidden bg-white transition-[width,height] duration-250 ease-out"
+            className={`relative overflow-hidden transition-[width,height,background-color] duration-250 ease-out ${
+              isFullscreen ? 'bg-black' : 'bg-white'
+            }`}
           >
             {isPhotoSwipeActive ? (
               carouselSlots.map((slotIdx) => {
@@ -747,13 +789,15 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                       draggable={false}
                       className="h-full w-full object-cover select-none pointer-events-none"
                     />
-                    {/* 7mm wide white separator between featured photos */}
+                    {/* 7mm wide separator between featured photos */}
                     <div
                       style={{
                         width: `${SWIPE_SEPARATOR_WIDTH}px`,
                         right: `-${SWIPE_SEPARATOR_WIDTH}px`,
                       }}
-                      className="absolute top-0 bottom-0 bg-white pointer-events-none"
+                      className={`absolute top-0 bottom-0 pointer-events-none transition-colors duration-200 ${
+                        isFullscreen ? 'bg-black' : 'bg-white'
+                      }`}
                     />
                   </div>
                 );
@@ -827,10 +871,14 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerCancel={handleReelPointerUp}
         onWheel={handleReelWheel}
         aria-label="Photos thumbnail scrubber"
-        className={`relative h-[40px] w-full shrink-0 overflow-x-clip overflow-y-visible bg-white touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
+        className={`relative h-[40px] w-full shrink-0 overflow-x-clip overflow-y-visible touch-none cursor-grab active:cursor-grabbing transition-all duration-200 ease-out ${
+          isFullscreen
+            ? 'bg-black opacity-0 pointer-events-none'
+            : 'bg-white opacity-100'
+        } ${
           folderTransition === 'out'
             ? 'opacity-0 translate-y-1.5'
-            : 'opacity-100 translate-y-0'
+            : 'translate-y-0'
         }`}
       >
         {visibleThumbSlots.map((slotIdx) => {
@@ -890,7 +938,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
       {/* Bottom Toolbar: Bigger Pillboxes & Icons */}
       <footer
-        className="relative z-30 flex items-center justify-between px-5 pt-2 shrink-0 bg-white"
+        className={`relative z-30 flex items-center justify-between px-5 pt-2 shrink-0 transition-all duration-200 ${
+          isFullscreen
+            ? 'bg-black opacity-0 pointer-events-none'
+            : 'bg-white opacity-100'
+        }`}
         style={{paddingBottom: 'max(env(safe-area-inset-bottom), 14px)'}}
       >
         {/* Bottom Left: Share */}
