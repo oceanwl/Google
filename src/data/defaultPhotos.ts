@@ -48,6 +48,87 @@ export const STARTER_PHOTOS: PhotoItem[] = [
   },
 ];
 
+const DREAM_DESTINATIONS_FILES: string[] = [
+  'File_005.png',
+  'File_008.png',
+  'File_011.png',
+  'File_013.png',
+  'File_014.png',
+  'File_015.png',
+  'File_016.png',
+  'File_019.png',
+  'File_026.png',
+  'File_031.png',
+  'File_034.png',
+  'File_035.png',
+  'File_040.png',
+  'IMG_3085.JPG',
+  'IMG_3089.JPG',
+  'IMG_3092.JPG',
+  'IMG_3096.JPG',
+  'IMG_3102.JPG',
+  'IMG_3104.JPG',
+  'IMG_3106.JPG',
+  'IMG_3108.JPG',
+  'IMG_3111.JPG',
+  'IMG_3118.JPG',
+  'IMG_3120.JPG',
+  'IMG_3126.JPG',
+  'IMG_3127.jpeg',
+  'IMG_3128.JPG',
+  'IMG_3131.JPG',
+  'IMG_3134.jpg',
+  'IMG_3136.jpeg',
+  'IMG_3138.JPG',
+  'IMG_3140.JPG',
+  'IMG_3141.jpeg',
+  'IMG_3144.JPG',
+  'IMG_3148.JPG',
+  'IMG_3151.JPG',
+  'IMG_3155.JPG',
+  'IMG_3158.jpeg',
+  'IMG_3159.JPG',
+  'IMG_3160.jpeg',
+  'IMG_3161.JPG',
+  'IMG_3162.JPG',
+  'IMG_3163.JPG',
+  'IMG_3166.jpeg',
+  'IMG_7748.JPG',
+];
+
+const DREAM_BASE_TIMESTAMP = 1748862000000; // 2 Jun 2025
+
+export const DREAM_DESTINATIONS_PHOTOS: PhotoItem[] = DREAM_DESTINATIONS_FILES.map(
+  (filename, index) => {
+    const createdAt = DREAM_BASE_TIMESTAMP + index * 3600000;
+    const d = new Date(createdAt);
+    const label = filename.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+    return {
+      id: `dream-dest-${index + 1}-${filename.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      url: `${import.meta.env.BASE_URL}assets/dream-destinations/${encodeURIComponent(filename)}`,
+      dateText: d.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+      timeText: d.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }),
+      createdAt,
+      label,
+    };
+  },
+);
+
+export const DREAM_DESTINATIONS_FOLDER: PhotoFolder = {
+  id: 'folder-dream-destinations',
+  name: 'Dream Destinations',
+  photos: DREAM_DESTINATIONS_PHOTOS,
+  forcedPhoto: null,
+};
+
 export const DEFAULT_PHOTO_FOLDERS: PhotoFolder[] = [
   {
     id: 'folder-recents',
@@ -65,4 +146,5 @@ export const DEFAULT_PHOTO_FOLDERS: PhotoFolder[] = [
     ],
     forcedPhoto: null,
   },
+  DREAM_DESTINATIONS_FOLDER,
 ];

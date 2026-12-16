@@ -85,6 +85,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const thumbItemRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const photoBoxWidthRef = useRef<number>(390);
   const lastTickTimeRef = useRef<number | null>(null);
+  const swipeCarouselModeRef = useRef<boolean>(false);
 
   // Photo surface swipe & viewport measurement
   const mainViewportRef = useRef<HTMLDivElement | null>(null);
@@ -130,10 +131,12 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
   const applyScrollTransforms = useCallback((pos: number) => {
     scrollPosRef.current = pos;
+    const nextAnchor = Math.round(pos);
     const stride = photoBoxWidthRef.current + SWIPE_SEPARATOR_WIDTH;
+    const carouselPos = swipeCarouselModeRef.current ? pos : nextAnchor;
 
     carouselSlideRefs.current.forEach((el, slotIdx) => {
-      const delta = slotIdx - pos;
+      const delta = slotIdx - carouselPos;
       const offsetPx = delta * stride;
       el.style.transform = `translate3d(${offsetPx}px, 0, 0)`;
     });
@@ -150,7 +153,6 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       el.style.transform = `translate3d(calc(-50% + ${translateX}px), -50%, 0)`;
     });
 
-    const nextAnchor = Math.round(pos);
     if (nextAnchor !== anchorSlotRef.current) {
       anchorSlotRef.current = nextAnchor;
       setAnchorSlot(nextAnchor);
@@ -167,6 +169,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     lastHapticSlotRef.current = 0;
     forcedArmedRef.current = false;
     lastTickTimeRef.current = null;
+    swipeCarouselModeRef.current = false;
     setIsForcedArmed(false);
     setInjectedSlots({});
     setAnchorSlot(0);
@@ -238,6 +241,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
           velocityRef.current = 0;
           snapTargetRef.current = null;
           lastTickTimeRef.current = null;
+          swipeCarouselModeRef.current = false;
           applyScrollTransforms(pos);
           rafRef.current = null;
           return;
@@ -415,6 +419,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
     if (!photoMovedRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
       photoMovedRef.current = true;
+      swipeCarouselModeRef.current = true;
       hasScrolledInGestureRef.current = true;
     }
 
@@ -516,6 +521,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     if (photos.length === 0 && !forcedPhoto) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isDraggingRef.current = true;
+    swipeCarouselModeRef.current = false;
     snapTargetRef.current = null;
     forcedTargetSlotRef.current = null;
     velocityRef.current = 0;
@@ -524,6 +530,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     dragDistanceRef.current = 0;
     hasScrolledInGestureRef.current = false;
     samplesRef.current = [{x: e.clientX, t: performance.now()}];
+    applyScrollTransforms(scrollPosRef.current);
   };
 
   const handleReelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -617,6 +624,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const handleReelWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(rawDelta) < 0.5) return;
+    swipeCarouselModeRef.current = false;
     hasScrolledInGestureRef.current = true;
     snapTargetRef.current = null;
     forcedTargetSlotRef.current = null;
@@ -883,7 +891,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
             {carouselSlots.map((slotIdx) => {
               const slotPhoto = getPhotoAtSlot(slotIdx);
               if (!slotPhoto) return null;
-              const delta = slotIdx - scrollPosRef.current;
+              const carouselPos = swipeCarouselModeRef.current
+                ? scrollPosRef.current
+                : anchorSlot;
+              const delta = slotIdx - carouselPos;
               const offsetPx = delta * (photoBoxDimensions.width + SWIPE_SEPARATOR_WIDTH);
               return (
                 <div

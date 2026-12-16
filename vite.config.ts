@@ -19,8 +19,8 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'assets/aistudio/Screenshot_2026-12-14_at_10.07.16_AM_b2a8678f.png',
-          'assets/aistudio/image_e216e35d.png',
+          'assets/aistudio/IMG_3079_5446c125.PNG',
+          'assets/aistudio/IMG_2991_9138ec36.JPG',
         ],
         manifest: {
           id: './',
@@ -54,7 +54,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,JPG,JPEG,PNG,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {

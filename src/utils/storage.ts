@@ -3,7 +3,10 @@ import {
   DEFAULT_SCREENSHOT_PATH,
   OBJECTS_LIST_NOTE,
 } from '../data/defaultNotes';
-import {DEFAULT_PHOTO_FOLDERS} from '../data/defaultPhotos';
+import {
+  DEFAULT_PHOTO_FOLDERS,
+  DREAM_DESTINATIONS_FOLDER,
+} from '../data/defaultPhotos';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import {
   type CalculatorSettings,
@@ -558,7 +561,8 @@ export async function loadHomeScreenshot(): Promise<string> {
         result.includes('image_2c00ad21.png') ||
         result.includes('Screenshot_2026-12-14') ||
         result.includes('b2a8678f') ||
-        result.includes('image_a13fee7b')
+        result.includes('image_a13fee7b') ||
+        result.includes('Image__1__61cd07af')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
@@ -579,7 +583,8 @@ export async function loadHomeScreenshot(): Promise<string> {
         fallback.includes('image_2c00ad21.png') ||
         fallback.includes('Screenshot_2026-12-14') ||
         fallback.includes('b2a8678f') ||
-        fallback.includes('image_a13fee7b')
+        fallback.includes('image_a13fee7b') ||
+        fallback.includes('Image__1__61cd07af')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
@@ -638,6 +643,24 @@ export async function resetHomeScreenshot(): Promise<string> {
 
 const PHOTO_FOLDERS_RECORD_KEY = 'photo_folders_v1';
 const PHOTO_FOLDERS_FALLBACK_KEY = 'notes_pwa_photo_folders_fallback_v1';
+const DREAM_DESTINATIONS_MIGRATED_KEY = 'notes_pwa_dream_destinations_folder_v1';
+
+function mergeDreamDestinationsFolder(folders: PhotoFolder[]): PhotoFolder[] {
+  try {
+    if (localStorage.getItem(DREAM_DESTINATIONS_MIGRATED_KEY)) {
+      return folders;
+    }
+    localStorage.setItem(DREAM_DESTINATIONS_MIGRATED_KEY, '1');
+  } catch {
+    // Continue merge safely
+  }
+  if (folders.some((f) => f.id === DREAM_DESTINATIONS_FOLDER.id)) {
+    return folders;
+  }
+  const merged = [...folders, DREAM_DESTINATIONS_FOLDER];
+  void savePhotoFolders(merged);
+  return merged;
+}
 
 export function loadActivePhotoFolderId(): string {
   try {
@@ -668,7 +691,7 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
       req.onerror = () => reject(req.error);
     });
     if (Array.isArray(result) && result.length > 0) {
-      return result as PhotoFolder[];
+      return mergeDreamDestinationsFolder(result as PhotoFolder[]);
     }
   } catch {
     // Try localStorage fallback
@@ -679,13 +702,18 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed as PhotoFolder[];
+        return mergeDreamDestinationsFolder(parsed as PhotoFolder[]);
       }
     }
   } catch {
     // Ignore
   }
 
+  try {
+    localStorage.setItem(DREAM_DESTINATIONS_MIGRATED_KEY, '1');
+  } catch {
+    // Ignore
+  }
   return DEFAULT_PHOTO_FOLDERS;
 }
 
