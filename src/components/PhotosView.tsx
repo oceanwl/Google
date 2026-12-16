@@ -584,10 +584,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         height: 'var(--app-h, 100dvh)',
       }}
     >
-      {/* Top Bar matching iOS Photos (lowered by 2mm) */}
+      {/* Top Bar matching iOS Photos (lowered further by 1.5mm) */}
       <header
         className="relative z-30 flex items-center justify-between px-4 pb-2 shrink-0"
-        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 15.6px)'}}
+        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 21.3px)'}}
       >
         <button
           type="button"
