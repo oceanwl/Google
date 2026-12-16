@@ -149,10 +149,6 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     const bg = selectedNoteId ? '#FFFFFF' : '#F2F2F7';
     document.body.style.backgroundColor = bg;
     document.documentElement.style.backgroundColor = bg;
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) {
-      themeMeta.setAttribute('content', bg);
-    }
   }, [isExiting, selectedNoteId]);
 
   // PREVENT SCROLLING BEYOND TOP ON USER MODE NOTE PAGE
@@ -238,15 +234,6 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           willChange: 'transform',
         }}
       >
-        {/* Fixed full-width opaque top bar (no backdrop-filter) */}
-        <header
-          aria-hidden="true"
-          className="fixed top-0 left-0 right-0 z-30 w-full box-border bg-white pointer-events-none"
-          style={{
-            paddingTop: 'env(safe-area-inset-top, 0px)',
-            height: 'calc(env(safe-area-inset-top, 0px) + 14px)',
-          }}
-        />
         {/* Note Scrollable Body */}
         <div
           ref={scrollContainerRef}
@@ -379,15 +366,6 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
             isNotePresented ? 'opacity-[0.08]' : 'opacity-0'
           }`}
         />
-      {/* Fixed full-width opaque top bar (no backdrop-filter) */}
-      <header
-        aria-hidden="true"
-        className="fixed top-0 left-0 right-0 z-30 w-full box-border bg-[#F2F2F7] pointer-events-none"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          height: 'calc(env(safe-area-inset-top, 0px) + 14px)',
-        }}
-      />
       {/* Folder Scrollable Content */}
       <div className="flex-1 w-full overflow-y-auto bg-[#F2F2F7]">
         <main

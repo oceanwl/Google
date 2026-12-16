@@ -737,14 +737,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             : 'animate-app-enter'
       }`}
     >
-      <div
-        aria-hidden="true"
-        className="fixed top-0 left-0 right-0 z-30 w-full box-border bg-black pointer-events-none"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          height: 'calc(env(safe-area-inset-top, 0px) + 8px)',
-        }}
-      />
       <main
         aria-label="Calculator"
         className="relative mx-auto flex h-full w-full max-w-[440px] flex-col justify-between bg-black text-white select-none overflow-hidden"
@@ -1442,7 +1434,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       {/* Hidden ntfy.sh Topic Sheet (opened by C/AC -> 1.5s long-press on Calculator icon) */}
       {showTopicModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           onClick={() => setShowTopicModal(false)}
         >
           <div

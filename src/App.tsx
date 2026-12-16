@@ -206,10 +206,6 @@ export default function App() {
       window.scrollTo(0, 0);
     }
 
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) {
-      themeMeta.setAttribute('content', bg);
-    }
     const statusBarMeta = document.querySelector(
       'meta[name="apple-mobile-web-app-status-bar-style"]',
     );

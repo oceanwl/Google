@@ -606,7 +606,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     return (
       <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-white text-neutral-900 animate-slide-in-left">
         <header
-          className="sticky top-0 z-30 w-full box-border flex items-center justify-between border-b border-neutral-100 bg-white px-2 pb-2"
+          className="relative z-20 w-full box-border flex items-center justify-between border-b border-neutral-100 bg-transparent px-2 pb-2"
           style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)'}}
         >
           <button
@@ -729,7 +729,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
         {/* Quick Target # Picker Sheet */}
         {showTargetPicker && (
           <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
             onClick={() => setShowTargetPicker(false)}
           >
             <div
@@ -800,7 +800,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   return (
     <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-[#F0F4F8] text-neutral-900">
       <header
-        className="sticky top-0 z-30 w-full box-border bg-[#F0F4F8] px-3 sm:px-5 pb-2.5"
+        className="relative z-20 w-full box-border bg-transparent px-3 sm:px-5 pb-2.5"
         style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)'}}
       >
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between px-1">

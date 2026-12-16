@@ -27,7 +27,6 @@ export default defineConfig(() => {
           name: 'Google',
           short_name: 'Google',
           description: 'An iOS-style Google PWA with an interactive Home Screen launcher, List folder, and dynamic 99-item numbered lists.',
-          theme_color: '#072462',
           background_color: '#072462',
           display: 'standalone',
           orientation: 'portrait',

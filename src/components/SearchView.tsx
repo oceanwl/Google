@@ -814,7 +814,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           aria-label="Search & Notification Setup"
         >
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-black/40"
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
