@@ -33,6 +33,8 @@ const SWIPE_SEPARATOR_WIDTH = 26.5; // 7mm white separator (increased by 5mm fro
 
 const GLASS_CONTROL_CLASS =
   'bg-white/92 backdrop-blur-xl border border-neutral-300/80 shadow-[0_3px_12px_rgba(0,0,0,0.07),0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.95)]';
+const OPAQUE_HEADER_CONTROL_CLASS =
+  'bg-white border border-neutral-300/80 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)]';
 
 export const PhotosView: React.FC<PhotosViewProps> = ({
   folders,
@@ -680,101 +682,114 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         height: 'var(--app-h, 100dvh)',
       }}
     >
-      {/* Top Bar matching iOS Photos (lowered further by 1mm) */}
+      {/* Fixed full-width opaque top header bar (no backdrop-filter, no extra top offset) */}
       <header
-        className={`relative z-30 flex items-center justify-between px-4 pb-2 shrink-0 transition-opacity duration-200 ${
-          isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        className={`fixed top-0 left-0 right-0 z-30 w-full box-border px-4 transition-colors duration-200 ${
+          isFullscreen ? 'bg-black pointer-events-none' : 'bg-white'
         }`}
-        style={{paddingTop: 'calc(max(env(safe-area-inset-top), 12px) + 21.3px)'}}
+        style={{paddingTop: 'env(safe-area-inset-top, 0px)'}}
       >
-        <button
-          type="button"
-          onClick={onBackToHome}
-          aria-label="Back to Home Screen"
-          className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
-        >
-          <ChevronLeft className="h-6 w-6 stroke-[2.1] -ml-0.5" />
-        </button>
-
-        {/* Center Date / Time Pill */}
         <div
-          className={`flex flex-col items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} px-5 py-1.5 leading-tight min-w-[144px] transition-all duration-200 ease-out ${
-            folderTransition === 'out'
-              ? 'opacity-0 scale-95'
-              : 'opacity-100 scale-100'
+          className={`flex h-[60px] items-center justify-between transition-opacity duration-200 ${
+            isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >
-          <span className="text-[15px] font-semibold tracking-tight text-neutral-900">
-            {activePhoto ? activePhoto.dateText : activeFolder?.name || 'Photos'}
-          </span>
-          <span className="text-[11px] font-semibold text-neutral-800 tabular-nums mt-0.5">
-            {activePhoto ? activePhoto.timeText : `${photos.length} Photos`}
-          </span>
-        </div>
-
-        {/* Right ... Folder Menu Trigger */}
-        <div className="relative">
           <button
             type="button"
-            onClick={() => setShowFolderMenu((v) => !v)}
-            aria-label="Choose photo folder"
-            aria-expanded={showFolderMenu}
-            className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${GLASS_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
+            onClick={onBackToHome}
+            aria-label="Back to Home Screen"
+            className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${OPAQUE_HEADER_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
           >
-            <MoreHorizontal className="h-5 w-5 stroke-[2.2]" />
+            <ChevronLeft className="h-6 w-6 stroke-[2.1] -ml-0.5" />
           </button>
 
-          {showFolderMenu && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setShowFolderMenu(false)}
-              />
-              <div className="absolute right-0 top-[52px] z-50 w-56 overflow-hidden rounded-2xl bg-white/95 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.16)] ring-1 ring-black/[0.08] py-1.5">
-                <div className="px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                  Folders
-                </div>
-                <div className="divide-y divide-neutral-100 max-h-64 overflow-y-auto">
-                  {folders.map((folder) => {
-                    const isSelected = folder.id === activeFolder?.id;
-                    return (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        onClick={() => handleSwitchFolder(folder.id)}
-                        className={`flex min-h-[44px] w-full items-center justify-between px-3.5 py-2 text-left text-[15px] hover:bg-neutral-100/80 active:bg-neutral-100 ${
-                          isSelected ? 'bg-neutral-100/70' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`truncate ${
-                              isSelected
-                                ? 'font-bold text-neutral-950'
-                                : 'font-normal text-neutral-800'
-                            }`}
-                          >
-                            {folder.name || 'Untitled'}
-                          </span>
-                        </div>
-                        <span
-                          className={`text-xs tabular-nums shrink-0 pl-2 ${
-                            isSelected
-                              ? 'font-bold text-neutral-700'
-                              : 'font-normal text-neutral-400'
+          {/* Center Date / Time Pill inside the opaque bar */}
+          <div
+            className={`flex flex-col items-center justify-center rounded-full ${OPAQUE_HEADER_CONTROL_CLASS} px-5 py-1.5 leading-tight min-w-[144px] transition-all duration-200 ease-out ${
+              folderTransition === 'out'
+                ? 'opacity-0 scale-95'
+                : 'opacity-100 scale-100'
+            }`}
+          >
+            <span className="text-[15px] font-semibold tracking-tight text-neutral-900">
+              {activePhoto ? activePhoto.dateText : activeFolder?.name || 'Photos'}
+            </span>
+            <span className="text-[11px] font-semibold text-neutral-800 tabular-nums mt-0.5">
+              {activePhoto ? activePhoto.timeText : `${photos.length} Photos`}
+            </span>
+          </div>
+
+          {/* Right ... Folder Menu Trigger */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowFolderMenu((v) => !v)}
+              aria-label="Choose photo folder"
+              aria-expanded={showFolderMenu}
+              className={`flex h-[44px] w-[44px] items-center justify-center rounded-full ${OPAQUE_HEADER_CONTROL_CLASS} text-neutral-900 active:scale-95 transition-transform`}
+            >
+              <MoreHorizontal className="h-5 w-5 stroke-[2.2]" />
+            </button>
+
+            {showFolderMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowFolderMenu(false)}
+                />
+                <div className="absolute right-0 top-[52px] z-50 w-56 overflow-hidden rounded-2xl bg-white shadow-[0_12px_36px_rgba(0,0,0,0.16)] ring-1 ring-black/[0.08] py-1.5">
+                  <div className="px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                    Folders
+                  </div>
+                  <div className="divide-y divide-neutral-100 max-h-64 overflow-y-auto">
+                    {folders.map((folder) => {
+                      const isSelected = folder.id === activeFolder?.id;
+                      return (
+                        <button
+                          key={folder.id}
+                          type="button"
+                          onClick={() => handleSwitchFolder(folder.id)}
+                          className={`flex min-h-[44px] w-full items-center justify-between px-3.5 py-2 text-left text-[15px] hover:bg-neutral-100/80 active:bg-neutral-100 ${
+                            isSelected ? 'bg-neutral-100/70' : ''
                           }`}
                         >
-                          {folder.photos.length}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`truncate ${
+                                isSelected
+                                  ? 'font-bold text-neutral-950'
+                                  : 'font-normal text-neutral-800'
+                              }`}
+                            >
+                              {folder.name || 'Untitled'}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-xs tabular-nums shrink-0 pl-2 ${
+                              isSelected
+                                ? 'font-bold text-neutral-700'
+                                : 'font-normal text-neutral-400'
+                            }`}
+                          >
+                            {folder.photos.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
       </header>
+
+      {/* Offset content below fixed opaque top bar */}
+      <div
+        aria-hidden="true"
+        className="shrink-0 w-full"
+        style={{height: 'calc(env(safe-area-inset-top, 0px) + 60px)'}}
+      />
 
       {/* Main Center Photo Area (1000x1500 ratio, moved down to leave ~1mm gap above thumbnails) */}
       <main

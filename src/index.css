@@ -15,13 +15,18 @@
     overscroll-behavior: none;
   }
 
-  /* Prevent bottom chin gap on iOS standalone PWAs and full-screen web apps */
+  html {
+    overscroll-behavior-y: none;
+  }
+
+  /* Use 100% / 100dvh instead of 100vh so installed apps without black-translucent do not scroll by status bar height */
   @media (display-mode: standalone), (display-mode: fullscreen) {
     html,
     body,
     #root {
-      height: 100vh;
-      min-height: 100vh;
+      height: 100%;
+      height: 100dvh;
+      min-height: 100%;
     }
   }
 }
