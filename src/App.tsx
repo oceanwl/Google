@@ -104,12 +104,13 @@ export default function App() {
   const [lockedRotationDeg, setLockedRotationDeg] = useState<number | null>(null);
   const [isPhotosFullscreen, setIsPhotosFullscreen] = useState(false);
 
-  // Update status bar styling across all pages
+  // Update status bar background color and theme-color across all pages (no black-translucent)
   useEffect(() => {
     let bg = '#F2F2F7';
     if (mode === 'home') bg = '#072462';
     else if (mode === 'admin') bg = '#F0F4F8';
     else if (mode === 'calculator') bg = '#000000';
+    else if (mode === 'user') bg = '#F2F2F7';
     else if (mode === 'search') bg = '#ffffff';
     else if (mode === 'photos') bg = isPhotosFullscreen ? '#000000' : '#ffffff';
     else if (mode === 'lock-screen') {
@@ -124,15 +125,14 @@ export default function App() {
     document.body.style.backgroundColor = bg;
     document.documentElement.style.backgroundColor = bg;
 
+    const statusBarFill = document.getElementById('pwa-status-bar-fill');
+    if (statusBarFill) {
+      statusBarFill.style.backgroundColor = bg;
+    }
+
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
       themeMeta.setAttribute('content', bg);
-    }
-    const statusBarMeta = document.querySelector(
-      'meta[name="apple-mobile-web-app-status-bar-style"]',
-    );
-    if (statusBarMeta) {
-      statusBarMeta.setAttribute('content', 'black-translucent');
     }
   }, [isPhotosFullscreen, lockScreenSettings.wallpaperPreset, mode]);
 

@@ -470,9 +470,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
       }`}
       style={{zIndex: isExiting ? 50 : 20}}
     >
-      {/* Google Mobile Top Header */}
-      <header className="w-full shrink-0 pt-[env(safe-area-inset-top)] px-2 sm:px-5">
-        <div className="mt-[5mm] flex items-center justify-between h-[52px]">
+      {/* Google Mobile Top Header (fixed, full width, opaque, no backdrop-filter) */}
+      <header
+        className="fixed top-0 left-0 right-0 z-30 w-full box-border bg-white px-2 sm:px-5"
+        style={{paddingTop: 'env(safe-area-inset-top, 0px)'}}
+      >
+        <div className="flex items-center justify-between h-[52px]">
           {/* Left: Hamburger + ALL / IMAGES Tabs */}
           <div className="flex items-center gap-1 sm:gap-2">
             <button
@@ -601,10 +604,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       </header>
 
-      {/* Main Centered Google Images Search Area */}
+      {/* Main Centered Google Images Search Area (offset by fixed header height) */}
       <main
         className="flex-1 min-h-0 overflow-hidden flex flex-col items-center px-4 pb-4"
-        style={{paddingTop: 'calc(var(--app-h, 100dvh) * 0.09)'}}
+        style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px + var(--app-h, 100dvh) * 0.08)'}}
       >
         <div className="mb-6 sm:mb-7">
           <GoogleLogo showImagesLabel={activeTab === 'images'} />
