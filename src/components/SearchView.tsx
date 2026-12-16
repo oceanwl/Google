@@ -299,6 +299,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
     await new Promise((resolve) => setTimeout(resolve, 120));
 
+    inputRef.current?.blur();
+    window.scrollTo(0, 0);
+
     const inIframe = window.self !== window.top;
     if (inIframe) {
       setPendingIframeRedirect(targetUrl);
@@ -461,7 +464,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 h-full max-h-full overflow-hidden flex flex-col bg-white text-[#202124] selection:bg-[#d2e3fc] ${
+      className={`fixed inset-0 overflow-hidden flex flex-col bg-white text-[#202124] selection:bg-[#d2e3fc] ${
         isExiting
           ? 'animate-app-exit pointer-events-none'
           : skipEnterAnimation
@@ -625,6 +628,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onBlur={() => {
+                window.scrollTo(0, 0);
+                window.setTimeout(() => window.scrollTo(0, 0), 80);
+              }}
               enterKeyHint="search"
               autoComplete="off"
               autoCorrect="off"

@@ -185,7 +185,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         right: 0,
         bottom: 0,
         width: '100%',
-        height: '100%',
         backgroundColor: '#072462',
         zIndex: isFadingOut ? 45 : 10,
       }}

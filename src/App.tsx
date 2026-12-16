@@ -104,7 +104,82 @@ export default function App() {
   const [lockedRotationDeg, setLockedRotationDeg] = useState<number | null>(null);
   const [isPhotosFullscreen, setIsPhotosFullscreen] = useState(false);
 
-  // Update status bar styling across all pages
+  // Detect standalone PWA mode and prevent iOS window/keyboard scroll leaving a bottom black chin
+  useEffect(() => {
+    const syncStandaloneClass = () => {
+      const nav = window.navigator as Navigator & {standalone?: boolean};
+      const isStandalone =
+        nav.standalone === true ||
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches;
+      document.documentElement.classList.toggle('standalone-pwa', isStandalone);
+    };
+
+    syncStandaloneClass();
+    const mq = window.matchMedia('(display-mode: standalone)');
+    mq.addEventListener?.('change', syncStandaloneClass);
+    return () => {
+      mq.removeEventListener?.('change', syncStandaloneClass);
+    };
+  }, []);
+
+  useEffect(() => {
+    const resetWindowScroll = () => {
+      if (mode === 'admin') return;
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+      if (document.documentElement.scrollTop !== 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body.scrollTop !== 0) {
+        document.body.scrollTop = 0;
+      }
+    };
+
+    const handleScroll = () => {
+      resetWindowScroll();
+    };
+
+    const handleFocusOut = () => {
+      resetWindowScroll();
+      window.setTimeout(resetWindowScroll, 60);
+      window.setTimeout(resetWindowScroll, 180);
+    };
+
+    const handleViewportChange = () => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+        resetWindowScroll();
+      }
+    };
+
+    const handleVisibilityOrShow = () => {
+      if (document.visibilityState !== 'hidden') {
+        resetWindowScroll();
+        window.setTimeout(resetWindowScroll, 80);
+      }
+    };
+
+    resetWindowScroll();
+    window.addEventListener('scroll', handleScroll, {passive: true});
+    window.addEventListener('focusout', handleFocusOut);
+    window.addEventListener('pageshow', handleVisibilityOrShow);
+    document.addEventListener('visibilitychange', handleVisibilityOrShow);
+    window.visualViewport?.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('scroll', handleViewportChange);
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('focusout', handleFocusOut);
+      window.removeEventListener('pageshow', handleVisibilityOrShow);
+      document.removeEventListener('visibilitychange', handleVisibilityOrShow);
+      window.visualViewport?.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('scroll', handleViewportChange);
+    };
+  }, [mode]);
+
+  // Update status bar styling and document overflow lock across all pages
   useEffect(() => {
     let bg = '#F2F2F7';
     if (mode === 'home') bg = '#072462';
@@ -123,6 +198,13 @@ export default function App() {
 
     document.body.style.backgroundColor = bg;
     document.documentElement.style.backgroundColor = bg;
+
+    const lockScroll = mode !== 'admin';
+    document.documentElement.style.overflow = lockScroll ? 'hidden' : '';
+    document.body.style.overflow = lockScroll ? 'hidden' : '';
+    if (lockScroll) {
+      window.scrollTo(0, 0);
+    }
 
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {

@@ -1,7 +1,15 @@
 @import "tailwindcss";
 
 @layer base {
-  html,
+  html {
+    width: 100%;
+    height: 100%;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overscroll-behavior: none;
+  }
+
   body,
   #root {
     width: 100%;
@@ -15,14 +23,25 @@
     overscroll-behavior: none;
   }
 
-  /* Prevent bottom chin gap on iOS standalone PWAs and full-screen web apps */
+  /* Cover the full physical screen edge-to-edge on iOS standalone PWAs (avoid 100vh bottom chin) */
   @media (display-mode: standalone), (display-mode: fullscreen) {
     html,
     body,
     #root {
-      height: 100vh;
-      min-height: 100vh;
+      height: 100%;
+      min-height: -webkit-fill-available;
+      min-height: 100lvh;
+      height: 100lvh;
     }
+  }
+
+  html.standalone-pwa,
+  html.standalone-pwa body,
+  html.standalone-pwa #root {
+    height: 100%;
+    min-height: -webkit-fill-available;
+    min-height: 100lvh;
+    height: 100lvh;
   }
 }
 
