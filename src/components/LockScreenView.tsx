@@ -67,6 +67,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     count: 0,
     lastTime: 0,
   });
+  const lastButtonPointerAtRef = useRef<number>(0);
 
   // Live clock for status bar
   useEffect(() => {
@@ -192,7 +193,12 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     const now = performance.now();
     const state = cancelTapRef.current;
-    if (now - state.lastTime <= DOUBLE_TAP_INTERVAL_MS) {
+    const elapsed = now - state.lastTime;
+    // Ignore spurious duplicate events fired within 70ms of the previous tap
+    if (state.lastTime > 0 && elapsed < 70) {
+      return;
+    }
+    if (elapsed <= DOUBLE_TAP_INTERVAL_MS) {
       state.count += 1;
     } else {
       state.count = 1;
@@ -209,7 +215,11 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     if (isExiting) return;
     const now = performance.now();
     const state = emergencyTapRef.current;
-    if (now - state.lastTime <= DOUBLE_TAP_INTERVAL_MS) {
+    const elapsed = now - state.lastTime;
+    if (state.lastTime > 0 && elapsed < 70) {
+      return;
+    }
+    if (elapsed <= DOUBLE_TAP_INTERVAL_MS) {
       state.count += 1;
     } else {
       state.count = 1;
@@ -389,16 +399,24 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
                 key={item.digit}
                 type="button"
                 onPointerDown={(e) => {
+                  if (!e.isPrimary) return;
                   e.preventDefault();
+                  lastButtonPointerAtRef.current = performance.now();
                   setPressedKey(item.digit);
                   handleDigitPress(item.digit);
                 }}
-                onPointerUp={() => setPressedKey(null)}
+                onPointerUp={() => {
+                  lastButtonPointerAtRef.current = performance.now();
+                  setPressedKey(null);
+                }}
                 onPointerCancel={() => setPressedKey(null)}
                 onPointerLeave={() => setPressedKey(null)}
                 onClick={(e) => {
-                  // Keyboard activation fallback
-                  if (e.detail === 0) {
+                  // Keyboard activation fallback (skip synthetic touch click)
+                  if (
+                    e.detail === 0 &&
+                    performance.now() - lastButtonPointerAtRef.current > 450
+                  ) {
                     handleDigitPress(item.digit);
                   }
                 }}
@@ -442,12 +460,23 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
         >
           <button
             type="button"
+            onPointerDown={(e) => {
+              if (!e.isPrimary) return;
+              lastButtonPointerAtRef.current = performance.now();
+            }}
             onPointerUp={(e) => {
+              if (!e.isPrimary) return;
               e.preventDefault();
+              lastButtonPointerAtRef.current = performance.now();
               handleEmergencyTap();
             }}
             onClick={(e) => {
-              if (e.detail === 0) handleEmergencyTap();
+              if (
+                e.detail === 0 &&
+                performance.now() - lastButtonPointerAtRef.current > 450
+              ) {
+                handleEmergencyTap();
+              }
             }}
             className="px-3 py-2.5 text-[16.5px] font-normal tracking-[-0.01em] text-white/95 active:opacity-55"
           >
@@ -456,12 +485,23 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
           <button
             type="button"
+            onPointerDown={(e) => {
+              if (!e.isPrimary) return;
+              lastButtonPointerAtRef.current = performance.now();
+            }}
             onPointerUp={(e) => {
+              if (!e.isPrimary) return;
               e.preventDefault();
+              lastButtonPointerAtRef.current = performance.now();
               handleCancelOrDelete();
             }}
             onClick={(e) => {
-              if (e.detail === 0) handleCancelOrDelete();
+              if (
+                e.detail === 0 &&
+                performance.now() - lastButtonPointerAtRef.current > 450
+              ) {
+                handleCancelOrDelete();
+              }
             }}
             className="px-3 py-2.5 text-[16.5px] font-normal tracking-[-0.01em] text-white/95 active:opacity-55"
           >

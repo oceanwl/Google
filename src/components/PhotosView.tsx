@@ -59,7 +59,8 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [folderTransition, setFolderTransition] = useState<'idle' | 'out' | 'in'>('idle');
   const [isPhotoSwipeActive, setIsPhotoSwipeActive] = useState(false);
-  const suppressRootClickRef = useRef<boolean>(false);
+  const lastFullscreenToggleRef = useRef<number>(0);
+  const rootTapRef = useRef<{pointerId: number; x: number; y: number} | null>(null);
 
   // Continuous virtual slot position & injected forced slots
   const [renderPos, setRenderPos] = useState<number>(0);
@@ -145,6 +146,13 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
       onFullscreenChange?.(false);
     };
   }, [onFullscreenChange]);
+
+  const toggleFullscreenSafe = useCallback(() => {
+    const now = performance.now();
+    if (now - lastFullscreenToggleRef.current < 320) return;
+    lastFullscreenToggleRef.current = now;
+    setIsFullscreen((prev) => !prev);
+  }, []);
 
   const triggerHaptic = useCallback(() => {
     try {
@@ -321,7 +329,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
   // Direct left/right swipe on the photo itself
   const handlePhotoPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!activePhoto) return;
+    if (!activePhoto || !e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     isPhotoDraggingRef.current = true;
     velocityRef.current = 0;
@@ -335,7 +343,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
   };
 
   const handlePhotoPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPhotoDraggingRef.current) return;
+    if (!isPhotoDraggingRef.current || !e.isPrimary) return;
     const dx = e.clientX - photoStartXRef.current;
     const dy = e.clientY - photoStartYRef.current;
 
@@ -355,8 +363,22 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     }
   };
 
-  const handlePhotoPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePhotoPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isPhotoDraggingRef.current) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // safe
+    }
+    isPhotoDraggingRef.current = false;
+    if (photoMovedRef.current) {
+      snapTargetRef.current = Math.round(scrollPosRef.current);
+      ensureAnimationLoop();
+    }
+  };
+
+  const handlePhotoPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPhotoDraggingRef.current || !e.isPrimary) return;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -365,11 +387,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     isPhotoDraggingRef.current = false;
 
     if (!photoMovedRef.current) {
-      suppressRootClickRef.current = true;
-      window.setTimeout(() => {
-        suppressRootClickRef.current = false;
-      }, 0);
-
+      e.stopPropagation();
       if (showFolderMenu) {
         setShowFolderMenu(false);
         return;
@@ -379,15 +397,10 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         return;
       }
       if (activePhoto) {
-        setIsFullscreen((prev) => !prev);
+        toggleFullscreenSafe();
       }
       return;
     }
-
-    suppressRootClickRef.current = true;
-    window.setTimeout(() => {
-      suppressRootClickRef.current = false;
-    }, 0);
 
     const dx = e.clientX - photoStartXRef.current;
     const elapsed = Math.max(12, performance.now() - photoStartTimeRef.current);
@@ -628,10 +641,31 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
 
   return (
     <div
-      onClick={() => {
-        if (isFullscreen && !suppressRootClickRef.current) {
-          setIsFullscreen(false);
+      onPointerDown={(e) => {
+        if (isFullscreen && e.isPrimary && e.target === e.currentTarget) {
+          rootTapRef.current = {
+            pointerId: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+          };
         }
+      }}
+      onPointerUp={(e) => {
+        const tap = rootTapRef.current;
+        rootTapRef.current = null;
+        if (
+          isFullscreen &&
+          e.isPrimary &&
+          e.target === e.currentTarget &&
+          tap &&
+          tap.pointerId === e.pointerId &&
+          Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10
+        ) {
+          toggleFullscreenSafe();
+        }
+      }}
+      onPointerCancel={() => {
+        rootTapRef.current = null;
       }}
       className={`fixed inset-0 z-30 flex flex-col select-none transition-colors duration-200 ${
         isFullscreen ? 'bg-black text-white' : 'bg-white text-neutral-900'
@@ -748,7 +782,7 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
         onPointerDown={handlePhotoPointerDown}
         onPointerMove={handlePhotoPointerMove}
         onPointerUp={handlePhotoPointerUp}
-        onPointerCancel={handlePhotoPointerUp}
+        onPointerCancel={handlePhotoPointerCancel}
         className={`relative flex-1 min-h-0 w-full flex items-end justify-center pt-2 pb-[2px] overflow-hidden touch-pan-y transition-all duration-200 ease-out ${
           isFullscreen ? 'bg-black' : 'bg-white'
         } ${
