@@ -168,11 +168,16 @@ export default function App() {
     };
 
     const scheduleReset = (forceNudge = false) => {
-      resetWindowScroll(forceNudge);
-      window.requestAnimationFrame(() => resetWindowScroll(forceNudge));
-      timers.push(window.setTimeout(() => resetWindowScroll(forceNudge), 60));
-      timers.push(window.setTimeout(() => resetWindowScroll(forceNudge), 180));
-      timers.push(window.setTimeout(() => resetWindowScroll(forceNudge), 360));
+      const runIfNotEditing = () => {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+        resetWindowScroll(forceNudge);
+      };
+      runIfNotEditing();
+      window.requestAnimationFrame(runIfNotEditing);
+      timers.push(window.setTimeout(runIfNotEditing, 60));
+      timers.push(window.setTimeout(runIfNotEditing, 180));
+      timers.push(window.setTimeout(runIfNotEditing, 360));
     };
 
     const handleScroll = () => {

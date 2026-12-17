@@ -288,25 +288,57 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const scheduleViewportReset = (forceNudge = false) => {
     viewportTimersRef.current.forEach((id) => window.clearTimeout(id));
     viewportTimersRef.current = [];
-    resetSearchViewport(forceNudge);
-    window.requestAnimationFrame(() => resetSearchViewport(forceNudge));
+    const runIfNotEditing = () => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+      resetSearchViewport(forceNudge);
+    };
+    runIfNotEditing();
+    window.requestAnimationFrame(runIfNotEditing);
     viewportTimersRef.current.push(
-      window.setTimeout(() => resetSearchViewport(forceNudge), 60),
-      window.setTimeout(() => resetSearchViewport(forceNudge), 160),
-      window.setTimeout(() => resetSearchViewport(forceNudge), 320),
+      window.setTimeout(runIfNotEditing, 60),
+      window.setTimeout(runIfNotEditing, 160),
+      window.setTimeout(runIfNotEditing, 320),
     );
   };
 
   useEffect(() => {
-    const handleReturn = () => {
-      if (document.visibilityState === 'hidden') return;
-      if (!drawerOpen && document.activeElement === inputRef.current) {
-        inputRef.current?.blur();
+    let wasHidden = false;
+
+    const handleVisibilityOrShow = (event?: Event) => {
+      if (document.visibilityState === 'hidden') {
+        wasHidden = true;
+        return;
       }
-      scheduleViewportReset(true);
+      const isPageShowRestore =
+        event?.type === 'pageshow' &&
+        'persisted' in event &&
+        Boolean((event as PageTransitionEvent).persisted);
+
+      if (wasHidden || isPageShowRestore) {
+        wasHidden = false;
+        if (!drawerOpen && document.activeElement === inputRef.current) {
+          inputRef.current?.blur();
+        }
+      }
+
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+        scheduleViewportReset(true);
+      }
+    };
+
+    const handleViewportChange = () => {
+      if (document.visibilityState === 'hidden') return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+        scheduleViewportReset(true);
+      }
     };
 
     const handleTouchStart = () => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
       const vv = window.visualViewport;
       if (
         window.scrollY !== 0 ||
@@ -318,23 +350,23 @@ export const SearchView: React.FC<SearchViewProps> = ({
       }
     };
 
-    window.addEventListener('pageshow', handleReturn);
-    window.addEventListener('focus', handleReturn);
-    window.addEventListener('resize', handleReturn);
-    document.addEventListener('visibilitychange', handleReturn);
-    window.visualViewport?.addEventListener('resize', handleReturn);
-    window.visualViewport?.addEventListener('scroll', handleReturn);
+    window.addEventListener('pageshow', handleVisibilityOrShow);
+    window.addEventListener('focus', handleViewportChange);
+    window.addEventListener('resize', handleViewportChange);
+    document.addEventListener('visibilitychange', handleVisibilityOrShow);
+    window.visualViewport?.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('scroll', handleViewportChange);
     window.addEventListener('touchstart', handleTouchStart, {passive: true});
 
     return () => {
       viewportTimersRef.current.forEach((id) => window.clearTimeout(id));
       viewportTimersRef.current = [];
-      window.removeEventListener('pageshow', handleReturn);
-      window.removeEventListener('focus', handleReturn);
-      window.removeEventListener('resize', handleReturn);
-      document.removeEventListener('visibilitychange', handleReturn);
-      window.visualViewport?.removeEventListener('resize', handleReturn);
-      window.visualViewport?.removeEventListener('scroll', handleReturn);
+      window.removeEventListener('pageshow', handleVisibilityOrShow);
+      window.removeEventListener('focus', handleViewportChange);
+      window.removeEventListener('resize', handleViewportChange);
+      document.removeEventListener('visibilitychange', handleVisibilityOrShow);
+      window.visualViewport?.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('scroll', handleViewportChange);
       window.removeEventListener('touchstart', handleTouchStart);
     };
   }, [drawerOpen]);
@@ -733,7 +765,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => {
-                scheduleViewportReset(false);
+                if (window.scrollY !== 0) {
+                  window.scrollTo(0, 0);
+                }
               }}
               onBlur={() => {
                 scheduleViewportReset(true);
