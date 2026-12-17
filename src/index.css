@@ -33,6 +33,12 @@
       min-height: 100lvh;
       height: 100lvh;
     }
+
+    .standalone-fullheight {
+      height: var(--app-h, 100%);
+      height: var(--app-h, 100lvh);
+      min-height: var(--app-h, 100lvh);
+    }
   }
 
   html.standalone-pwa,
@@ -42,6 +48,12 @@
     min-height: -webkit-fill-available;
     min-height: 100lvh;
     height: 100lvh;
+  }
+
+  html.standalone-pwa .standalone-fullheight {
+    height: var(--app-h, 100%);
+    height: var(--app-h, 100lvh);
+    min-height: var(--app-h, 100lvh);
   }
 }
 

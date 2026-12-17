@@ -248,7 +248,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
           <main
             className="mx-auto w-full max-w-3xl px-5 pb-28 bg-white"
             style={{
-              paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)',
+              paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px + 1mm)',
             }}
           >
             {/* Editable Note Title */}
@@ -371,7 +371,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
         <main
           className="mx-auto w-full max-w-3xl px-4 pb-28"
           style={{
-            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)',
+            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px + 1mm)',
           }}
         >
           <div className="px-1">

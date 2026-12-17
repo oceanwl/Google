@@ -124,54 +124,101 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const resetWindowScroll = () => {
+    const timers: number[] = [];
+
+    const resetWindowScroll = (forceNudge = false) => {
       if (mode === 'admin') return;
-      if (window.scrollX !== 0 || window.scrollY !== 0) {
-        window.scrollTo(0, 0);
+      const vv = window.visualViewport;
+      const hasOffset =
+        window.scrollX !== 0 ||
+        window.scrollY !== 0 ||
+        document.documentElement.scrollTop !== 0 ||
+        document.body.scrollTop !== 0 ||
+        (vv ? Math.abs(vv.offsetTop) > 0.5 || Math.abs(vv.pageTop) > 0.5 : false);
+
+      if (forceNudge && hasOffset) {
+        document.documentElement.style.overflow = '';
+        document.body.style.overflow = '';
       }
+
+      window.scrollTo(0, 0);
       if (document.documentElement.scrollTop !== 0) {
         document.documentElement.scrollTop = 0;
+      }
+      if (document.documentElement.scrollLeft !== 0) {
+        document.documentElement.scrollLeft = 0;
       }
       if (document.body.scrollTop !== 0) {
         document.body.scrollTop = 0;
       }
+      if (document.body.scrollLeft !== 0) {
+        document.body.scrollLeft = 0;
+      }
+      const rootEl = document.getElementById('root');
+      if (rootEl) {
+        if (rootEl.scrollTop !== 0) rootEl.scrollTop = 0;
+        if (rootEl.scrollLeft !== 0) rootEl.scrollLeft = 0;
+      }
+
+      if (forceNudge && hasOffset) {
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        window.scrollTo(0, 0);
+      }
+    };
+
+    const scheduleReset = (forceNudge = false) => {
+      resetWindowScroll(forceNudge);
+      window.requestAnimationFrame(() => resetWindowScroll(forceNudge));
+      timers.push(window.setTimeout(() => resetWindowScroll(forceNudge), 60));
+      timers.push(window.setTimeout(() => resetWindowScroll(forceNudge), 180));
+      timers.push(window.setTimeout(() => resetWindowScroll(forceNudge), 360));
     };
 
     const handleScroll = () => {
-      resetWindowScroll();
+      resetWindowScroll(false);
     };
 
     const handleFocusOut = () => {
-      resetWindowScroll();
-      window.setTimeout(resetWindowScroll, 60);
-      window.setTimeout(resetWindowScroll, 180);
+      scheduleReset(true);
     };
 
     const handleViewportChange = () => {
       const activeTag = document.activeElement?.tagName;
       if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
-        resetWindowScroll();
+        resetWindowScroll(true);
       }
     };
 
     const handleVisibilityOrShow = () => {
       if (document.visibilityState !== 'hidden') {
-        resetWindowScroll();
-        window.setTimeout(resetWindowScroll, 80);
+        scheduleReset(true);
       }
     };
 
-    resetWindowScroll();
+    const handleWindowFocus = () => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+        scheduleReset(true);
+      }
+    };
+
+    scheduleReset(true);
     window.addEventListener('scroll', handleScroll, {passive: true});
     window.addEventListener('focusout', handleFocusOut);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('resize', handleViewportChange);
     window.addEventListener('pageshow', handleVisibilityOrShow);
     document.addEventListener('visibilitychange', handleVisibilityOrShow);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
 
     return () => {
+      timers.forEach((id) => window.clearTimeout(id));
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('focusout', handleFocusOut);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('resize', handleViewportChange);
       window.removeEventListener('pageshow', handleVisibilityOrShow);
       document.removeEventListener('visibilitychange', handleVisibilityOrShow);
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
@@ -287,6 +334,14 @@ export default function App() {
   }, []);
 
   const transitionToMode = (nextMode: AppMode) => {
+    if (nextMode !== 'admin') {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
     if (nextMode !== 'photos') {
       setIsPhotosFullscreen(false);
     }

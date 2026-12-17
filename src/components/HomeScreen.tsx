@@ -175,15 +175,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <div
       aria-hidden={isBackground || isFadingOut || undefined}
-      className={`fixed inset-0 overflow-hidden select-none ${
+      className={`fixed inset-0 standalone-fullheight overflow-hidden select-none ${
         isBackground || isFadingOut ? 'pointer-events-none' : ''
       } ${isFadingOut ? 'animate-home-fade-out' : ''}`}
       style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
         width: '100%',
         backgroundColor: '#072462',
         zIndex: isFadingOut ? 45 : 10,

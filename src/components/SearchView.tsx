@@ -254,6 +254,91 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const [relayStatus, setRelayStatus] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const viewportTimersRef = useRef<number[]>([]);
+
+  const resetSearchViewport = (forceNudge = false) => {
+    const vv = window.visualViewport;
+    const hasOffset =
+      window.scrollX !== 0 ||
+      window.scrollY !== 0 ||
+      document.documentElement.scrollTop !== 0 ||
+      document.body.scrollTop !== 0 ||
+      (vv ? Math.abs(vv.offsetTop) > 0.5 || Math.abs(vv.pageTop) > 0.5 : false);
+
+    if (forceNudge && hasOffset) {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    }
+
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const rootEl = document.getElementById('root');
+    if (rootEl) {
+      rootEl.scrollTop = 0;
+    }
+
+    if (forceNudge && hasOffset) {
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const scheduleViewportReset = (forceNudge = false) => {
+    viewportTimersRef.current.forEach((id) => window.clearTimeout(id));
+    viewportTimersRef.current = [];
+    resetSearchViewport(forceNudge);
+    window.requestAnimationFrame(() => resetSearchViewport(forceNudge));
+    viewportTimersRef.current.push(
+      window.setTimeout(() => resetSearchViewport(forceNudge), 60),
+      window.setTimeout(() => resetSearchViewport(forceNudge), 160),
+      window.setTimeout(() => resetSearchViewport(forceNudge), 320),
+    );
+  };
+
+  useEffect(() => {
+    const handleReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!drawerOpen && document.activeElement === inputRef.current) {
+        inputRef.current?.blur();
+      }
+      scheduleViewportReset(true);
+    };
+
+    const handleTouchStart = () => {
+      const vv = window.visualViewport;
+      if (
+        window.scrollY !== 0 ||
+        document.documentElement.scrollTop !== 0 ||
+        document.body.scrollTop !== 0 ||
+        (vv && (Math.abs(vv.offsetTop) > 0.5 || Math.abs(vv.pageTop) > 0.5))
+      ) {
+        resetSearchViewport(true);
+      }
+    };
+
+    window.addEventListener('pageshow', handleReturn);
+    window.addEventListener('focus', handleReturn);
+    window.addEventListener('resize', handleReturn);
+    document.addEventListener('visibilitychange', handleReturn);
+    window.visualViewport?.addEventListener('resize', handleReturn);
+    window.visualViewport?.addEventListener('scroll', handleReturn);
+    window.addEventListener('touchstart', handleTouchStart, {passive: true});
+
+    return () => {
+      viewportTimersRef.current.forEach((id) => window.clearTimeout(id));
+      viewportTimersRef.current = [];
+      window.removeEventListener('pageshow', handleReturn);
+      window.removeEventListener('focus', handleReturn);
+      window.removeEventListener('resize', handleReturn);
+      document.removeEventListener('visibilitychange', handleReturn);
+      window.visualViewport?.removeEventListener('resize', handleReturn);
+      window.visualViewport?.removeEventListener('scroll', handleReturn);
+      window.removeEventListener('touchstart', handleTouchStart);
+    };
+  }, [drawerOpen]);
+
   useEffect(() => {
     if (!statusToast) return;
     const id = window.setTimeout(() => setStatusToast(null), 2600);
@@ -270,6 +355,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
       inputRef.current?.focus();
       return;
     }
+
+    // Dismiss soft keyboard immediately so the PWA viewport resets before external navigation
+    inputRef.current?.blur();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    const blurStartedAt = Date.now();
+    resetSearchViewport(true);
 
     const targetUrl = buildImageSearchUrl(clean, settings, activeTab === 'all');
 
@@ -297,10 +390,22 @@ export const SearchView: React.FC<SearchViewProps> = ({
       relayed,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    // Wait briefly for iOS keyboard dismissal & visualViewport to settle at offset 0
+    while (Date.now() - blurStartedAt < 400) {
+      const elapsed = Date.now() - blurStartedAt;
+      const vv = window.visualViewport;
+      const keyboardSettled =
+        !vv ||
+        (Math.abs(vv.offsetTop) < 1 &&
+          Math.abs(vv.pageTop) < 1 &&
+          vv.height >= window.innerHeight - 20);
+      if (elapsed >= 220 && keyboardSettled) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
 
-    inputRef.current?.blur();
-    window.scrollTo(0, 0);
+    resetSearchViewport(true);
 
     const inIframe = window.self !== window.top;
     if (inIframe) {
@@ -463,7 +568,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 overflow-hidden flex flex-col bg-white text-[#202124] selection:bg-[#d2e3fc] ${
+      className={`fixed inset-0 standalone-fullheight overflow-hidden flex flex-col bg-white text-[#202124] selection:bg-[#d2e3fc] ${
         isExiting
           ? 'animate-app-exit pointer-events-none'
           : skipEnterAnimation
@@ -627,9 +732,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => {
+                scheduleViewportReset(false);
+              }}
               onBlur={() => {
-                window.scrollTo(0, 0);
-                window.setTimeout(() => window.scrollTo(0, 0), 80);
+                scheduleViewportReset(true);
               }}
               enterKeyHint="search"
               autoComplete="off"
