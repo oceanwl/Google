@@ -2,9 +2,10 @@ import {
   ANIMALS_LIST_NOTE,
   DEFAULT_NOTES,
   DEFAULT_SCREENSHOT_PATH,
-  FRUITS_AND_VEGETABLE_LIST_NOTE,
-  OBJECTS_LIST_NOTE,
+  PHOTOS_LIST_NOTE,
   VEHICLES_LIST_NOTE,
+  WEEKLY_GROCERIES_CONTENT,
+  WEEKLY_GROCERIES_LIST_NOTE,
 } from '../data/defaultNotes';
 import {
   DEFAULT_PHOTO_FOLDERS,
@@ -524,7 +525,7 @@ export function saveCalendarClockOverride(
 const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
 const ANIMALS_NOTE_MIGRATED_KEY = 'notes_pwa_animals_note_v2';
 const VEHICLES_NOTE_MIGRATED_KEY = 'notes_pwa_vehicles_note_v1';
-const FRUITS_VEGETABLE_NOTE_MIGRATED_KEY = 'notes_pwa_fruits_vegetable_note_v1';
+const NOTES_REORDER_AND_CONTENT_V4_KEY = 'notes_pwa_notes_reorder_content_v4';
 
 export function loadNotes(): NoteItem[] {
   try {
@@ -534,7 +535,7 @@ export function loadNotes(): NoteItem[] {
       localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
       localStorage.setItem(ANIMALS_NOTE_MIGRATED_KEY, '1');
       localStorage.setItem(VEHICLES_NOTE_MIGRATED_KEY, '1');
-      localStorage.setItem(FRUITS_VEGETABLE_NOTE_MIGRATED_KEY, '1');
+      localStorage.setItem(NOTES_REORDER_AND_CONTENT_V4_KEY, '1');
       return DEFAULT_NOTES;
     }
     const parsed = JSON.parse(raw);
@@ -542,70 +543,70 @@ export function loadNotes(): NoteItem[] {
       let updated: NoteItem[] = parsed;
       let changed = false;
 
-      if (!localStorage.getItem(OBJECTS_NOTE_MIGRATED_KEY)) {
-        localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
-        if (!updated.some((n: NoteItem) => n.id === OBJECTS_LIST_NOTE.id)) {
-          updated = [OBJECTS_LIST_NOTE, ...updated];
+      if (!localStorage.getItem(NOTES_REORDER_AND_CONTENT_V4_KEY)) {
+        localStorage.setItem(NOTES_REORDER_AND_CONTENT_V4_KEY, '1');
+
+        // 1. Remove "Dream Destinations" and "Fruits and Vegetable(s)"
+        const beforeCount = updated.length;
+        updated = updated.filter((n: NoteItem) => {
+          const t = (n.title || '').trim().toLowerCase();
+          if (n.id === 'note-dream-destinations' || t === 'dream destinations') {
+            return false;
+          }
+          if (
+            n.id === 'note-fruits-vegetable-list' ||
+            t.includes('fruits and vegetable')
+          ) {
+            return false;
+          }
+          return true;
+        });
+        if (updated.length !== beforeCount) changed = true;
+
+        // 2. Rename "Objects" note to "Photos"
+        updated = updated.map((n: NoteItem) => {
+          if (
+            n.id === 'note-objects-list' ||
+            (n.title || '').trim().toLowerCase() === 'objects'
+          ) {
+            changed = true;
+            return {...n, title: 'Photos'};
+          }
+          return n;
+        });
+
+        // 3. Replace content of "Weekly Groceries" with 52 items
+        let hasGroceries = false;
+        updated = updated.map((n: NoteItem) => {
+          if (
+            n.id === 'note-weekly-groceries' ||
+            (n.title || '').trim().toLowerCase() === 'weekly groceries'
+          ) {
+            hasGroceries = true;
+            changed = true;
+            return {
+              ...n,
+              title: 'Weekly Groceries',
+              content: WEEKLY_GROCERIES_CONTENT,
+            };
+          }
+          return n;
+        });
+
+        if (!hasGroceries) {
+          updated.push(WEEKLY_GROCERIES_LIST_NOTE);
           changed = true;
         }
-      }
 
-      if (!localStorage.getItem(ANIMALS_NOTE_MIGRATED_KEY)) {
-        localStorage.setItem(ANIMALS_NOTE_MIGRATED_KEY, '1');
-        const hasAnimals = updated.some(
-          (n: NoteItem) => n.id === ANIMALS_LIST_NOTE.id,
-        );
-        if (!hasAnimals) {
-          updated = [{...ANIMALS_LIST_NOTE, updatedAt: Date.now()}, ...updated];
-          changed = true;
-        } else {
-          updated = updated.map((n: NoteItem) => {
-            if (n.id === ANIMALS_LIST_NOTE.id) {
-              return {...ANIMALS_LIST_NOTE, updatedAt: Date.now()};
-            }
-            return n;
-          });
-          changed = true;
-        }
-      }
-
-      if (!localStorage.getItem(VEHICLES_NOTE_MIGRATED_KEY)) {
-        localStorage.setItem(VEHICLES_NOTE_MIGRATED_KEY, '1');
-        const hasVehicles = updated.some(
-          (n: NoteItem) => n.id === VEHICLES_LIST_NOTE.id,
-        );
-        if (!hasVehicles) {
-          updated = [{...VEHICLES_LIST_NOTE, updatedAt: Date.now()}, ...updated];
-          changed = true;
-        } else {
-          updated = updated.map((n: NoteItem) => {
-            if (n.id === VEHICLES_LIST_NOTE.id) {
-              return {...VEHICLES_LIST_NOTE, updatedAt: Date.now()};
-            }
-            return n;
-          });
-          changed = true;
-        }
-      }
-
-      if (!localStorage.getItem(FRUITS_VEGETABLE_NOTE_MIGRATED_KEY)) {
-        localStorage.setItem(FRUITS_VEGETABLE_NOTE_MIGRATED_KEY, '1');
-        const hasFruits = updated.some(
-          (n: NoteItem) => n.id === FRUITS_AND_VEGETABLE_LIST_NOTE.id,
-        );
-        if (!hasFruits) {
-          updated = [
-            {...FRUITS_AND_VEGETABLE_LIST_NOTE, updatedAt: Date.now()},
-            ...updated,
-          ];
-          changed = true;
-        } else {
-          updated = updated.map((n: NoteItem) => {
-            if (n.id === FRUITS_AND_VEGETABLE_LIST_NOTE.id) {
-              return {...FRUITS_AND_VEGETABLE_LIST_NOTE, updatedAt: Date.now()};
-            }
-            return n;
-          });
+        // 4. Ensure Photos note is present if missing
+        if (
+          !updated.some(
+            (n: NoteItem) =>
+              n.id === 'note-objects-list' ||
+              (n.title || '').trim().toLowerCase() === 'photos',
+          )
+        ) {
+          updated = [PHOTOS_LIST_NOTE, ...updated];
           changed = true;
         }
       }

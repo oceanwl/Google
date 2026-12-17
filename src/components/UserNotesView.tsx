@@ -134,7 +134,7 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       return titleMatch || item.note.content.toLowerCase().includes(q);
     });
 
-    return [...list].sort((a, b) => b.note.updatedAt - a.note.updatedAt);
+    return list;
   }, [resolvedNotes, searchQuery]);
 
   const displayedNoteId = selectedNoteId ?? closingNoteId;

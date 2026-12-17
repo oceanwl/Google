@@ -636,6 +636,23 @@ export default function App() {
     setUserResolvedNotes((prev) => prev.filter((item) => item.note.id !== id));
   };
 
+  const handleReorderNotes = (reordered: NoteItem[]) => {
+    persistNotes(reordered);
+    setUserResolvedNotes((prev) => {
+      const map = new Map(prev.map((item) => [item.note.id, item]));
+      const nextResolved: ResolvedNoteView[] = [];
+      for (const n of reordered) {
+        const existing = map.get(n.id);
+        if (existing) {
+          nextResolved.push(existing);
+        } else {
+          nextResolved.push(resolveNoteForUserMode(n, activeSecretNumber));
+        }
+      }
+      return nextResolved;
+    });
+  };
+
   const handleUploadScreenshot = async (dataUrl: string) => {
     await saveHomeScreenshot(dataUrl);
     setScreenshotUrl(dataUrl);
@@ -850,6 +867,7 @@ export default function App() {
           onCreateNote={handleCreateNote}
           onUpdateNote={handleUpdateNote}
           onDeleteNote={handleDeleteNote}
+          onReorderNotes={handleReorderNotes}
           onUploadScreenshot={handleUploadScreenshot}
           onResetScreenshot={handleResetScreenshot}
           onUpdateCalibration={handleUpdateCalibration}

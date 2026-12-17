@@ -7,8 +7,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
+  ChevronUp,
   FolderPlus,
   Globe,
+  GripVertical,
   Hash,
   ImagePlus,
   Images,
@@ -99,6 +101,7 @@ interface AdminNotesViewProps {
   onCreateNote: () => string;
   onUpdateNote: (note: NoteItem) => void;
   onDeleteNote: (id: string) => void;
+  onReorderNotes?: (notes: NoteItem[]) => void;
   onUploadScreenshot: (dataUrl: string) => Promise<void>;
   onResetScreenshot: () => Promise<void>;
   onUpdateCalibration: (cal: HotspotCalibration) => void;
@@ -198,6 +201,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onCreateNote,
   onUpdateNote,
   onDeleteNote,
+  onReorderNotes,
   onUploadScreenshot,
   onResetScreenshot,
   onUpdateCalibration,
@@ -586,17 +590,51 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     }
   };
 
+  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+
   const filteredNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = notes.filter((n) => {
-      if (!q) return true;
+    if (!q) return notes;
+    return notes.filter((n) => {
       return (
         n.title.toLowerCase().includes(q) ||
         n.content.toLowerCase().includes(q)
       );
     });
-    return [...list].sort((a, b) => b.updatedAt - a.updatedAt);
   }, [notes, searchQuery]);
+
+  const handleMoveNote = (noteId: string, direction: -1 | 1) => {
+    const currentIndex = notes.findIndex((n) => n.id === noteId);
+    if (currentIndex === -1) return;
+    const targetIndex = currentIndex + direction;
+    if (targetIndex < 0 || targetIndex >= notes.length) return;
+
+    const newNotes = [...notes];
+    const [moved] = newNotes.splice(currentIndex, 1);
+    newNotes.splice(targetIndex, 0, moved);
+
+    onReorderNotes?.(newNotes);
+  };
+
+  const handleDropOnNote = (targetNoteId: string) => {
+    if (!draggedNoteId || draggedNoteId === targetNoteId) {
+      setDraggedNoteId(null);
+      return;
+    }
+    const fromIndex = notes.findIndex((n) => n.id === draggedNoteId);
+    const toIndex = notes.findIndex((n) => n.id === targetNoteId);
+    if (fromIndex === -1 || toIndex === -1) {
+      setDraggedNoteId(null);
+      return;
+    }
+
+    const newNotes = [...notes];
+    const [moved] = newNotes.splice(fromIndex, 1);
+    newNotes.splice(toIndex, 0, moved);
+
+    setDraggedNoteId(null);
+    onReorderNotes?.(newNotes);
+  };
 
   const activeNote = useMemo(
     () => notes.find((n) => n.id === selectedNoteId) ?? null,
@@ -1866,6 +1904,14 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               )}
             </div>
 
+            {/* Header info with count and rearrange guide */}
+            <div className="flex items-center justify-between px-1 text-xs text-neutral-500 font-medium">
+              <span>Notes ({filteredNotes.length})</span>
+              {!searchQuery && (
+                <span className="text-neutral-400">Rearrange using ▲ ▼ or drag</span>
+              )}
+            </div>
+
             {/* Notes inside List Folder */}
             <section className="overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               {filteredNotes.length === 0 ? (
@@ -1879,14 +1925,41 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     const firstLine =
                       getNonEmptyLines(note.content)[0] || 'No additional text';
                     const isLast = idx === filteredNotes.length - 1;
+                    const isDragging = draggedNoteId === note.id;
 
                     return (
-                      <li key={note.id}>
+                      <li
+                        key={note.id}
+                        draggable={!searchQuery}
+                        onDragStart={(e) => {
+                          setDraggedNoteId(note.id);
+                          e.dataTransfer.setData('text/plain', note.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleDropOnNote(note.id);
+                        }}
+                        onDragEnd={() => setDraggedNoteId(null)}
+                        className={`transition-colors ${
+                          isDragging ? 'opacity-40 bg-blue-50/50' : ''
+                        }`}
+                      >
                         <div className="flex items-center">
+                          {/* Order indicator & drag handle */}
+                          <div
+                            className="hidden sm:flex items-center justify-center pl-3 text-neutral-300 cursor-grab active:cursor-grabbing hover:text-neutral-500"
+                            title="Drag to rearrange"
+                          >
+                            <GripVertical className="h-4 w-4" />
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => setSelectedNoteId(note.id)}
-                            className="flex min-w-0 flex-1 min-h-[64px] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-neutral-100 hover:bg-neutral-50/80"
+                            className="flex min-w-0 flex-1 min-h-[64px] flex-col justify-center px-3 sm:px-4 py-3 text-left transition-colors active:bg-neutral-100 hover:bg-neutral-50/80 cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
                               <span className="truncate text-[16px] font-semibold text-neutral-900">
@@ -1911,14 +1984,46 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                             </div>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => onDeleteNote(note.id)}
-                            aria-label={`Delete ${note.title || 'note'}`}
-                            className="mr-2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-neutral-300 hover:bg-red-50 hover:text-red-500 transition-colors"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          {/* Rearrange Up / Down Buttons & Delete */}
+                          <div className="mr-2 flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0 || Boolean(searchQuery.trim())}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveNote(note.id, -1);
+                              }}
+                              aria-label={`Move ${note.title || 'note'} up`}
+                              title="Move up"
+                              className="flex h-9 w-9 items-center justify-center rounded-xl text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition-all cursor-pointer"
+                            >
+                              <ChevronUp className="h-4 w-4 stroke-[2.2]" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                idx === filteredNotes.length - 1 ||
+                                Boolean(searchQuery.trim())
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveNote(note.id, 1);
+                              }}
+                              aria-label={`Move ${note.title || 'note'} down`}
+                              title="Move down"
+                              className="flex h-9 w-9 items-center justify-center rounded-xl text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition-all cursor-pointer"
+                            >
+                              <ChevronDown className="h-4 w-4 stroke-[2.2]" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteNote(note.id)}
+                              aria-label={`Delete ${note.title || 'note'}`}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl text-neutral-300 hover:bg-red-50 hover:text-red-500 active:scale-95 transition-all cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
                         {!isLast && (
                           <div className="ml-4 border-b border-neutral-200/80" />
