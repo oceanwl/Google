@@ -1,4 +1,5 @@
 import {
+  ANIMALS_LIST_NOTE,
   DEFAULT_NOTES,
   DEFAULT_SCREENSHOT_PATH,
   OBJECTS_LIST_NOTE,
@@ -402,6 +403,7 @@ export function saveCalendarClockOverride(
 
 
 const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
+const ANIMALS_NOTE_MIGRATED_KEY = 'notes_pwa_animals_note_v2';
 
 export function loadNotes(): NoteItem[] {
   try {
@@ -409,19 +411,45 @@ export function loadNotes(): NoteItem[] {
     if (!raw) {
       localStorage.setItem(NOTES_KEY, JSON.stringify(DEFAULT_NOTES));
       localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
+      localStorage.setItem(ANIMALS_NOTE_MIGRATED_KEY, '1');
       return DEFAULT_NOTES;
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
+      let updated: NoteItem[] = parsed;
+      let changed = false;
+
       if (!localStorage.getItem(OBJECTS_NOTE_MIGRATED_KEY)) {
         localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
-        if (!parsed.some((n: NoteItem) => n.id === OBJECTS_LIST_NOTE.id)) {
-          const updated = [OBJECTS_LIST_NOTE, ...parsed];
-          saveNotes(updated);
-          return updated;
+        if (!updated.some((n: NoteItem) => n.id === OBJECTS_LIST_NOTE.id)) {
+          updated = [OBJECTS_LIST_NOTE, ...updated];
+          changed = true;
         }
       }
-      return parsed;
+
+      if (!localStorage.getItem(ANIMALS_NOTE_MIGRATED_KEY)) {
+        localStorage.setItem(ANIMALS_NOTE_MIGRATED_KEY, '1');
+        const hasAnimals = updated.some(
+          (n: NoteItem) => n.id === ANIMALS_LIST_NOTE.id,
+        );
+        if (!hasAnimals) {
+          updated = [{...ANIMALS_LIST_NOTE, updatedAt: Date.now()}, ...updated];
+          changed = true;
+        } else {
+          updated = updated.map((n: NoteItem) => {
+            if (n.id === ANIMALS_LIST_NOTE.id) {
+              return {...ANIMALS_LIST_NOTE, updatedAt: Date.now()};
+            }
+            return n;
+          });
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        saveNotes(updated);
+      }
+      return updated;
     }
   } catch {
     // Fallback to defaults if storage is corrupt or blocked

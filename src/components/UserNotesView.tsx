@@ -196,13 +196,15 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     const updatedLines = lines.map((line) => {
       const trimmed = line.trim();
       const hasHash =
-        /\s*#$/.test(trimmed) ||
+        /\s*#(?:\s*\d+)?$/.test(trimmed) ||
         /^#\s+/.test(trimmed) ||
-        /(?:^|\s)#(?:\s|$)/.test(trimmed);
+        /(?:^|\s)#(?:\s|\d|$)/.test(trimmed);
       const clean = trimmed
+        .replace(/(?:^|\s)#\s*\d+(?:\s|$)/g, ' ')
+        .replace(/(?:^|\s)\d+\s*#(?:\s|$)/g, ' ')
         .replace(/\s*#+\s*$/, '')
         .replace(/^#+\s+/, '')
-        .replace(/\s+#(?=\s|$)/g, '')
+        .replace(/\s+#(?=\s|$)/g, ' ')
         .trim();
 
       if (clean === oldEntryName) {

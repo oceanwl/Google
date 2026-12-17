@@ -1,21 +1,43 @@
 import type {NoteItem, NoteLineAnalysis, NumberedListEntry, ResolvedNoteView} from '../types';
 
-function parseLine(rawLine: string): {name: string; isTarget: boolean} {
+function parseLine(rawLine: string): {
+  name: string;
+  isTarget: boolean;
+  targetNumber?: number;
+} {
   const trimmed = rawLine.trim();
-  const hasTrailingHash = /\s*#$/.test(trimmed);
+  const hashWithNumMatch =
+    trimmed.match(/(?:^|\s)#\s*(\d+)(?:\s|$)/) ||
+    trimmed.match(/(?:^|\s)(\d+)\s*#(?:\s|$)/);
+  const hasTrailingHash = /\s*#(?:\s*\d+)?$/.test(trimmed);
   const hasLeadingHash = /^#\s+/.test(trimmed);
-  const hasStandaloneHash = /(?:^|\s)#(?:\s|$)/.test(trimmed);
-  const isTarget = hasTrailingHash || hasLeadingHash || hasStandaloneHash;
+  const hasStandaloneHash = /(?:^|\s)#(?:\s|\d|$)/.test(trimmed);
+  const isTarget =
+    Boolean(hashWithNumMatch) ||
+    hasTrailingHash ||
+    hasLeadingHash ||
+    hasStandaloneHash;
+
+  let targetNumber: number | undefined;
+  if (hashWithNumMatch && hashWithNumMatch[1]) {
+    const parsed = parseInt(hashWithNumMatch[1], 10);
+    if (!isNaN(parsed) && parsed >= 1 && parsed <= 99) {
+      targetNumber = parsed;
+    }
+  }
 
   const cleanedName = trimmed
+    .replace(/(?:^|\s)#\s*\d+(?:\s|$)/g, ' ')
+    .replace(/(?:^|\s)\d+\s*#(?:\s|$)/g, ' ')
     .replace(/\s*#+\s*$/, '')
     .replace(/^#+\s+/, '')
-    .replace(/\s+#(?=\s|$)/g, '')
+    .replace(/\s+#(?=\s|$)/g, ' ')
     .trim();
 
   return {
     name: cleanedName || trimmed,
     isTarget,
+    targetNumber,
   };
 }
 
@@ -74,13 +96,28 @@ export function resolveNoteForUserMode(
     secretNumber >= 1 &&
     secretNumber <= 99;
 
+  const targetExplicitNumber =
+    firstTargetIdx !== -1 ? parsedItems[firstTargetIdx]?.targetNumber : undefined;
+  const defaultTargetNumber =
+    targetExplicitNumber !== undefined
+      ? targetExplicitNumber
+      : firstTargetIdx !== -1
+        ? Math.min(count, Math.max(1, firstTargetIdx + 1))
+        : null;
+
+  const effectiveSecret =
+    validSecret && secretNumber !== null
+      ? secretNumber
+      : defaultTargetNumber;
+
   const allNumbers = Array.from({length: count}, (_, idx) => idx + 1);
   let assignedEntries: NumberedListEntry[];
 
-  if (validSecret && firstTargetIdx !== -1 && secretNumber !== null) {
+  if (effectiveSecret !== null && firstTargetIdx !== -1) {
+    const targetNum = Math.min(count, Math.max(1, effectiveSecret));
     const pool =
-      secretNumber <= count
-        ? allNumbers.filter((num) => num !== secretNumber)
+      targetNum <= count
+        ? allNumbers.filter((num) => num !== targetNum)
         : Array.from({length: Math.max(0, count - 1)}, (_, idx) => idx + 1);
     const remainingNumbers = fisherYatesShuffle(pool);
 
@@ -88,7 +125,7 @@ export function resolveNoteForUserMode(
     assignedEntries = parsedItems.map((item, idx) => {
       if (idx === firstTargetIdx) {
         return {
-          number: secretNumber,
+          number: targetNum,
           name: item.name,
           isTarget: true,
         };
