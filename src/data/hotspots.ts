@@ -29,7 +29,6 @@ export interface HomeHotspot {
  * - Notification bubbles:
  *   - 1st bubble (1st 2 digits) on Mail dock top-right
  *   - 2nd bubble (last 2 digits) on Messages top-right
- *   - 3rd bubble ("5") on WhatsApp top-right
  *   - 4th bubble ("1") on LinkedIn top-right
  *   - 5th bubble ("9") on Facebook top-right
  */
@@ -204,15 +203,6 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     widthPct: 7.57,
     heightPct: 3.05,
     action: {type: 'badge-last-2'},
-  },
-  {
-    id: 'notif-bubble-3',
-    label: 'Notif Bubble 3 (5)',
-    leftPct: 65.92,
-    topPct: 43.44,
-    widthPct: 6.62,
-    heightPct: 3.05,
-    action: {type: 'badge-static', text: '5'},
   },
   {
     id: 'notif-bubble-4',

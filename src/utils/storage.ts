@@ -231,9 +231,15 @@ export function loadHotspots(): HomeHotspot[] {
         changed = true;
       }
 
-      // Ensure removed targets (dock-safari) are pruned from saved storage
-      if (result.some((h) => h.id === 'dock-safari')) {
-        result = result.filter((h) => h.id !== 'dock-safari');
+      // Ensure removed targets (dock-safari, WhatsApp notif-bubble-3) are pruned from saved storage
+      if (
+        result.some(
+          (h) => h.id === 'dock-safari' || h.id === 'notif-bubble-3',
+        )
+      ) {
+        result = result.filter(
+          (h) => h.id !== 'dock-safari' && h.id !== 'notif-bubble-3',
+        );
         changed = true;
       }
 
