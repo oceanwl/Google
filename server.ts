@@ -60,10 +60,11 @@ interface TelegramSendResponse {
 }
 
 function normalizeToken(rawToken?: unknown): string {
-  if (typeof rawToken === 'string' && rawToken.trim()) {
-    return rawToken.trim();
-  }
-  return (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const raw =
+    typeof rawToken === 'string' && rawToken.trim()
+      ? rawToken.trim()
+      : (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  return raw.replace(/^bot(?=\d+:)/i, '');
 }
 
 function normalizeChatInput(rawChat?: unknown): string {
