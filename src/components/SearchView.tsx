@@ -115,7 +115,8 @@ const SafariBottomBar: React.FC<{
   onReload: () => void;
   onShare: () => void;
   onOpenSettings: () => void;
-}> = ({onBack, onReload, onShare, onOpenSettings}) => {
+  disableBack?: boolean;
+}> = ({onBack, onReload, onShare, onOpenSettings, disableBack = false}) => {
   return (
     <nav
       aria-label="Safari navigation"
@@ -126,7 +127,8 @@ const SafariBottomBar: React.FC<{
         <button
           type="button"
           onClick={onBack}
-          className="w-[50px] h-[50px] shrink-0 rounded-full flex items-center justify-center bg-[#f8f8f9] border border-[#e1e1e1] shadow-[0_2px_8px_rgba(0,0,0,0.05),inset_0_1px_1px_rgba(255,255,255,1)] text-black active:scale-95 transition-transform"
+          disabled={disableBack}
+          className="w-[50px] h-[50px] shrink-0 rounded-full flex items-center justify-center bg-[#f8f8f9] border border-[#e1e1e1] shadow-[0_2px_8px_rgba(0,0,0,0.05),inset_0_1px_1px_rgba(255,255,255,1)] text-black active:scale-95 transition-transform disabled:opacity-35 disabled:pointer-events-none"
           aria-label="Back"
         >
           <svg
@@ -252,9 +254,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [testStatus, setTestStatus] = useState<string | null>(null);
   const [relayStatus, setRelayStatus] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
+  const launchedExternalSearchRef = useRef(false);
   const viewportTimersRef = useRef<number[]>([]);
+  const onBackToHomeRef = useRef(onBackToHome);
+  onBackToHomeRef.current = onBackToHome;
 
   const resetSearchViewport = (forceNudge = false) => {
     const vv = window.visualViewport;
@@ -317,6 +322,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       if (wasHidden || isPageShowRestore) {
         wasHidden = false;
+        if (launchedExternalSearchRef.current) {
+          launchedExternalSearchRef.current = false;
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+          resetSearchViewport(true);
+          onBackToHomeRef.current();
+          return;
+        }
         if (!drawerOpen && document.activeElement === inputRef.current) {
           inputRef.current?.blur();
         }
@@ -388,7 +402,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
       return;
     }
 
-    // Dismiss soft keyboard immediately so the PWA viewport resets before external navigation
+    // Dismiss soft keyboard cleanly so the viewport settles before opening results
     inputRef.current?.blur();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -422,7 +436,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
       relayed,
     });
 
-    // Wait briefly for iOS keyboard dismissal & visualViewport to settle at offset 0
     while (Date.now() - blurStartedAt < 400) {
       const elapsed = Date.now() - blurStartedAt;
       const vv = window.visualViewport;
@@ -438,13 +451,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
     }
 
     resetSearchViewport(true);
+    setHasSearched(true);
 
     const inIframe = window.self !== window.top;
     if (inIframe) {
       setPendingIframeRedirect(targetUrl);
       setStatusToast('Notification dispatched — tap Open Google below.');
     } else {
-      window.location.assign(targetUrl);
+      launchedExternalSearchRef.current = true;
+      window.location.replace(targetUrl);
     }
   };
 
@@ -499,11 +514,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
       void performSearch(query);
     } else {
       const lensUrl = 'https://lens.google.com/';
+      setHasSearched(true);
       if (window.self !== window.top) {
         setPendingIframeRedirect(lensUrl);
         setStatusToast('Tap Open Google below for Google Lens.');
       } else {
-        window.location.assign(lensUrl);
+        launchedExternalSearchRef.current = true;
+        window.location.replace(lensUrl);
       }
     }
   };
@@ -530,6 +547,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   };
 
   const handleSafariBack = () => {
+    if (hasSearched) return;
     if (pendingIframeRedirect || query.trim()) {
       handleReload();
     } else {
@@ -901,6 +919,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onReload={handleReload}
           onShare={() => void handleShare()}
           onOpenSettings={() => setDrawerOpen(true)}
+          disableBack={hasSearched}
         />
       )}
 

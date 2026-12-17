@@ -753,7 +753,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       {/* Top Bar: 44x44 Clock (left) & Calculator Mode (right) */}
       <header
         className="mx-auto flex shrink-0 items-center justify-between"
-        style={{width: keypadWidth, maxWidth: '100%', marginTop: '1mm'}}
+        style={{width: keypadWidth, maxWidth: '100%', marginTop: '1.5mm'}}
       >
         <button
           type="button"
