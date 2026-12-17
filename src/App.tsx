@@ -17,6 +17,7 @@ import type {
   HotspotCalibration,
   LockScreenSettings,
   NoteItem,
+  NotificationRelaySettings,
   PhotoFolder,
   ResolvedNoteView,
   SearchLogItem,
@@ -34,6 +35,7 @@ import {
   loadHotspots,
   loadLockScreenSettings,
   loadNotes,
+  loadNotificationRelaySettings,
   loadPhotoFolders,
   loadSearchLog,
   loadSearchSettings,
@@ -48,6 +50,7 @@ import {
   saveHotspots,
   saveLockScreenSettings,
   saveNotes,
+  saveNotificationRelaySettings,
   savePhotoFolders,
   saveSearchLog,
   saveSearchSettings,
@@ -72,6 +75,8 @@ export default function App() {
   const [timestampHeaderText, setTimestampHeaderText] = useState<string>(() =>
     loadTimestampHeaderText(),
   );
+  const [notificationRelaySettings, setNotificationRelaySettings] =
+    useState<NotificationRelaySettings>(() => loadNotificationRelaySettings());
   const [calculatorSettings, setCalculatorSettings] =
     useState<CalculatorSettings>(() => loadCalculatorSettings());
   const [lockScreenSettings, setLockScreenSettings] =
@@ -385,10 +390,6 @@ export default function App() {
     };
 
     const handleReturn = () => {
-      if (document.visibilityState === 'hidden') {
-        handleLeave();
-        return;
-      }
       if (hasPendingExternalReturn()) {
         snapToHome(true);
       }
@@ -397,15 +398,11 @@ export default function App() {
     window.addEventListener('pagehide', handleLeave);
     window.addEventListener('pageshow', handleReturn);
     window.addEventListener('popstate', handleReturn);
-    window.addEventListener('focus', handleReturn);
-    document.addEventListener('visibilitychange', handleReturn);
 
     return () => {
       window.removeEventListener('pagehide', handleLeave);
       window.removeEventListener('pageshow', handleReturn);
       window.removeEventListener('popstate', handleReturn);
-      window.removeEventListener('focus', handleReturn);
-      document.removeEventListener('visibilitychange', handleReturn);
     };
   }, []);
 
@@ -430,6 +427,12 @@ export default function App() {
   };
 
   const transitionToMode = (nextMode: AppMode) => {
+    pendingExternalSearchReturnRef.current = false;
+    try {
+      sessionStorage.removeItem('pwa_external_search_return_v1');
+    } catch {
+      // Ignore
+    }
     if (nextMode !== 'admin') {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
@@ -549,6 +552,16 @@ export default function App() {
   const handleEnterPhotos = (secretNumber: number | null) => {
     setActiveSecretNumber(secretNumber);
     transitionToMode('photos');
+  };
+
+  const handleUpdateNotificationRelaySettings = (
+    patch: Partial<NotificationRelaySettings>,
+  ) => {
+    setNotificationRelaySettings((prev) => {
+      const next = {...prev, ...patch};
+      saveNotificationRelaySettings(next);
+      return next;
+    });
   };
 
   const handleUpdateCalculatorSettings = (settings: CalculatorSettings) => {
@@ -748,7 +761,7 @@ export default function App() {
           key={`calc-${viewKey}`}
           secretNumber={activeSecretNumber}
           settings={calculatorSettings}
-          onUpdateSettings={handleUpdateCalculatorSettings}
+          notificationRelaySettings={notificationRelaySettings}
           isExiting={exitingMode === 'calculator'}
           skipEnterAnimation={skipEnterForApp}
           onBackToHome={() => transitionToMode('home')}
@@ -760,6 +773,7 @@ export default function App() {
           key={`lock-${viewKey}`}
           secretNumber={activeSecretNumber}
           settings={lockScreenSettings}
+          notificationRelaySettings={notificationRelaySettings}
           onRecordPasscode={handleRecordPasscode}
           isExiting={exitingMode === 'lock-screen'}
           onUnlockToMain={() => transitionToMode('home')}
@@ -771,6 +785,7 @@ export default function App() {
         <SearchView
           key={`search-${viewKey}`}
           settings={searchSettings}
+          notificationRelaySettings={notificationRelaySettings}
           onUpdateSettings={handleUpdateSearchSettings}
           searchLog={searchLog}
           onAddLog={handleAddSearchLog}
@@ -807,6 +822,10 @@ export default function App() {
           onUpdateFolderTitle={handleUpdateFolderTitle}
           timestampHeaderText={timestampHeaderText}
           onUpdateTimestampHeaderText={handleUpdateTimestampHeaderText}
+          notificationRelaySettings={notificationRelaySettings}
+          onUpdateNotificationRelaySettings={
+            handleUpdateNotificationRelaySettings
+          }
           calculatorSettings={calculatorSettings}
           onUpdateCalculatorSettings={handleUpdateCalculatorSettings}
           lockScreenSettings={lockScreenSettings}

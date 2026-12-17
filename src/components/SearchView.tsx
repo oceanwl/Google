@@ -9,7 +9,6 @@ import {
   Menu,
   Mic,
   Search,
-  Send,
   Smartphone,
   Trash2,
   User,
@@ -19,6 +18,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import type {
   CalendarClockOverride,
+  NotificationRelaySettings,
   SearchLogItem,
   SearchRedirectMode,
   SearchSafariBarMode,
@@ -35,6 +35,7 @@ import {PWAInstallButton} from './PWAInstallButton';
 
 interface SearchViewProps {
   settings: SearchSettings;
+  notificationRelaySettings?: NotificationRelaySettings;
   onUpdateSettings: (patch: Partial<SearchSettings>) => void;
   searchLog: SearchLogItem[];
   onAddLog: (item: SearchLogItem) => void;
@@ -230,6 +231,7 @@ const SafariBottomBar: React.FC<{
 
 export const SearchView: React.FC<SearchViewProps> = ({
   settings,
+  notificationRelaySettings,
   onUpdateSettings,
   searchLog,
   onAddLog,
@@ -254,14 +256,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
     string | null
   >(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
-  const [testStatus, setTestStatus] = useState<string | null>(null);
-  const [relayStatus, setRelayStatus] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const launchedExternalSearchRef = useRef(false);
   const viewportTimersRef = useRef<number[]>([]);
-  const onBackToHomeRef = useRef(onBackToHome);
-  onBackToHomeRef.current = onBackToHome;
 
   const resetSearchViewport = (forceNudge = false) => {
     const vv = window.visualViewport;
@@ -324,15 +321,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
       if (wasHidden || isPageShowRestore) {
         wasHidden = false;
-        if (launchedExternalSearchRef.current) {
-          launchedExternalSearchRef.current = false;
-          if (document.activeElement instanceof HTMLElement) {
-            document.activeElement.blur();
-          }
-          resetSearchViewport(true);
-          onBackToHomeRef.current();
-          return;
-        }
         if (!drawerOpen && document.activeElement === inputRef.current) {
           inputRef.current?.blur();
         }
@@ -420,14 +408,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
     }
 
     const {notified, relayed} = await dispatchSilentNotification({
-      title: settings.notificationTitle || 'Google Images',
+      title: 'Google Images',
       body: clean,
       tag: 'google-images-search-term',
-      ntfyTopic: settings.ntfyTopic,
-      webhookUrl: settings.webhookUrl,
-      delayMs: 0,
-      silent: settings.silentNotification,
-      webhookFormat: 'json',
+      source: 'search',
+      override: notificationRelaySettings,
     });
 
     onAddLog({
@@ -460,7 +445,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
       setPendingIframeRedirect(targetUrl);
       setStatusToast('Notification dispatched — tap Open Google below.');
     } else {
-      launchedExternalSearchRef.current = true;
       onExternalSearchNavigate?.();
       window.location.assign(targetUrl);
     }
@@ -522,7 +506,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
         setPendingIframeRedirect(lensUrl);
         setStatusToast('Tap Open Google below for Google Lens.');
       } else {
-        launchedExternalSearchRef.current = true;
         onExternalSearchNavigate?.();
         window.location.assign(lensUrl);
       }
@@ -563,56 +546,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
   };
 
   const handleRequestPermission = async () => {
-    const granted = await requestNotificationPermission();
+    await requestNotificationPermission();
     const next = getNotificationPermissionState();
     setPermission(next);
-    if (granted || next === 'granted') {
-      setTestStatus('Permission granted. Try sending a test notification.');
+    if (next === 'granted') {
+      setStatusToast('Notification permission granted.');
     } else if (next === 'denied') {
-      setTestStatus(
-        'Blocked in iOS/browser settings. Allow notifications for this app.',
-      );
-    }
-  };
-
-  const handleTestNotification = async () => {
-    const result = await dispatchSilentNotification({
-      title: settings.notificationTitle || 'Google Images',
-      body: 'Golden retriever puppy',
-      tag: 'google-images-test-peek',
-      delayMs: 0,
-      silent: settings.silentNotification,
-    });
-    if (result.notified) {
-      setTestStatus(
-        'Silent notification sent immediately (0s). Lock screen to preview.',
-      );
-    } else {
-      setTestStatus(
-        'Enable notification permission first (or install to iPhone Home Screen).',
-      );
-    }
-  };
-
-  const handleTestRelay = async () => {
-    if (!settings.ntfyTopic.trim() && !settings.webhookUrl.trim()) {
-      setRelayStatus('Enter an ntfy.sh topic or webhook URL first.');
-      return;
-    }
-    const result = await dispatchSilentNotification({
-      title: settings.notificationTitle || 'Google Images',
-      body: 'Test search term',
-      tag: 'google-images-relay-test',
-      ntfyTopic: settings.ntfyTopic,
-      webhookUrl: settings.webhookUrl,
-      delayMs: 0,
-      silent: settings.silentNotification,
-      webhookFormat: 'json',
-    });
-    if (result.relayed) {
-      setRelayStatus('Relay signal dispatched.');
-    } else {
-      setRelayStatus('Could not dispatch relay. Check topic or URL.');
+      setStatusToast('Blocked in iOS/browser settings.');
     }
   };
 
@@ -1029,12 +969,12 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
               <hr className="border-[#dadce0]" />
 
-              {/* Section 2: Silent Lock-Screen Notification */}
-              <section className="space-y-3.5">
+              {/* Section 2: Notifications & Telegram Relay Status (configured in Setting -> Main Page) */}
+              <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#5f6368]">
                     <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>2. Lock-Screen Notification</span>
+                    <span>2. Notifications &amp; Relay</span>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-[#3c4043]">
                     {permission === 'granted' ? (
@@ -1061,111 +1001,37 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-[#f8f9fa] border border-[#dadce0] p-3 text-xs text-[#5f6368] space-y-1.5">
+                  <div className="flex items-center justify-between text-[#202124]">
+                    <span>Silent Notification</span>
+                    <span className="font-semibold">
+                      {notificationRelaySettings?.silentNotificationEnabled ?? true
+                        ? 'On'
+                        : 'Off'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#202124]">
+                    <span>Telegram Relay</span>
+                    <span className="font-semibold">
+                      {notificationRelaySettings?.telegramRelayEnabled ?? true
+                        ? 'On'
+                        : 'Off'}
+                    </span>
+                  </div>
+                  <p className="pt-1 text-[11px] leading-relaxed text-[#5f6368]">
+                    Manage Silent Notification and Telegram Relay under{' '}
+                    <strong className="text-[#202124]">Setting &rarr; Main Page</strong>.
+                  </p>
+                </div>
+
+                {permission !== 'granted' && (
                   <button
                     type="button"
                     onClick={handleRequestPermission}
-                    className="min-h-[44px] rounded-xl border border-[#dadce0] bg-white px-3 py-2 text-xs font-medium text-[#1a73e8] hover:bg-[#f8f9fa] transition"
+                    className="w-full min-h-[40px] rounded-xl border border-[#dadce0] bg-white px-3 py-2 text-xs font-medium text-[#1a73e8] hover:bg-[#f8f9fa] transition"
                   >
-                    {permission === 'granted'
-                      ? 'Re-check Permission'
-                      : 'Enable Notifications'}
+                    Enable Lock-Screen Permission
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleTestNotification}
-                    className="min-h-[44px] rounded-xl bg-[#f1f3f4] px-3 py-2 text-xs font-medium text-[#202124] hover:bg-[#e8eaed] transition"
-                  >
-                    Send Test Alert
-                  </button>
-                </div>
-
-                {testStatus && (
-                  <p className="text-xs text-[#3c4043] bg-[#f8f9fa] rounded-lg px-3 py-2 border border-[#dadce0]">
-                    {testStatus}
-                  </p>
-                )}
-
-                <div className="space-y-2">
-                  <label className="block text-xs font-medium text-[#3c4043]">
-                    Notification Title
-                    <input
-                      type="text"
-                      value={settings.notificationTitle}
-                      onChange={(e) =>
-                        onUpdateSettings({notificationTitle: e.target.value})
-                      }
-                      placeholder="Google Images"
-                      className="mt-1 w-full h-10 rounded-lg border border-[#dadce0] px-3 text-sm text-[#202124] focus:outline-none focus:border-[#1a73e8]"
-                    />
-                  </label>
-                </div>
-
-                <label className="flex items-center justify-between min-h-[44px] cursor-pointer">
-                  <span className="text-sm text-[#202124]">
-                    Silent delivery (silent: true)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={settings.silentNotification}
-                    onChange={(e) =>
-                      onUpdateSettings({silentNotification: e.target.checked})
-                    }
-                    className="h-4 w-4 accent-[#1a73e8]"
-                  />
-                </label>
-
-                <div className="rounded-xl bg-[#f8f9fa] border border-[#dadce0] p-3 text-xs text-[#5f6368] leading-relaxed">
-                  <strong className="text-[#202124]">iOS Tip:</strong> In iPhone Settings &rarr; Notifications &rarr;{' '}
-                  <strong>Google</strong>, enable <strong>Lock Screen</strong> and disable <strong>Sounds</strong> &amp;{' '}
-                  <strong>Banners</strong> so search terms appear silently on the lock screen only.
-                </div>
-              </section>
-
-              <hr className="border-[#dadce0]" />
-
-              {/* Section 3: Remote Push Relay */}
-              <section className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#5f6368]">
-                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>3. Remote Push Relay (Optional)</span>
-                </div>
-                <p className="text-xs text-[#5f6368] leading-relaxed">
-                  Pair with the free <strong>ntfy</strong> iOS app or a webhook to push terms even to another device.
-                </p>
-                <label className="block text-xs font-medium text-[#3c4043]">
-                  ntfy.sh Topic Name
-                  <input
-                    type="text"
-                    value={settings.ntfyTopic}
-                    onChange={(e) =>
-                      onUpdateSettings({ntfyTopic: e.target.value})
-                    }
-                    placeholder="e.g. my-private-search-topic"
-                    className="mt-1 w-full h-10 rounded-lg border border-[#dadce0] px-3 text-sm text-[#202124] focus:outline-none focus:border-[#1a73e8]"
-                  />
-                </label>
-                <label className="block text-xs font-medium text-[#3c4043]">
-                  Custom Webhook URL (POST JSON)
-                  <input
-                    type="url"
-                    value={settings.webhookUrl}
-                    onChange={(e) =>
-                      onUpdateSettings({webhookUrl: e.target.value})
-                    }
-                    placeholder="https://..."
-                    className="mt-1 w-full h-10 rounded-lg border border-[#dadce0] px-3 text-sm text-[#202124] focus:outline-none focus:border-[#1a73e8]"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={handleTestRelay}
-                  className="w-full min-h-[40px] rounded-lg border border-[#dadce0] text-xs font-medium text-[#202124] hover:bg-[#f8f9fa] transition"
-                >
-                  Test Remote Relay
-                </button>
-                {relayStatus && (
-                  <p className="text-xs text-[#3c4043]">{relayStatus}</p>
                 )}
               </section>
 

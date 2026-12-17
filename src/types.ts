@@ -34,12 +34,14 @@ export interface PhotoFolder {
 export type SearchRedirectMode = 'search' | 'webhp' | 'custom';
 export type SearchSafariBarMode = 'auto' | 'always' | 'off';
 
+export interface NotificationRelaySettings {
+  silentNotificationEnabled: boolean;
+  telegramRelayEnabled: boolean;
+  telegramBotToken: string;
+  telegramChatId: string;
+}
+
 export interface SearchSettings {
-  notificationTitle: string;
-  notificationDelayMs: number;
-  silentNotification: boolean;
-  ntfyTopic: string;
-  webhookUrl: string;
   redirectMode: SearchRedirectMode;
   customBaseUrl: string;
   safariBarMode: SearchSafariBarMode;
@@ -55,8 +57,6 @@ export interface SearchLogItem {
 }
 
 export interface CalculatorSettings {
-  notifyEnabled: boolean;
-  ntfyTopic: string;
   forceOnEquals: boolean;
   fixedSecretNumber?: number | null;
 }
@@ -64,9 +64,6 @@ export interface CalculatorSettings {
 export interface LockScreenSettings {
   unlockMode: 'two-attempt' | 'one-attempt';
   fixedPasscode: string;
-  silentNotif: boolean;
-  notifDelayMs: number;
-  webhookUrl: string;
   statusBarMode: 'auto' | 'show' | 'hide';
   islandMode: 'auto' | 'show' | 'hide';
   wallpaperPreset: 'starry' | 'ocean' | 'midnight' | 'custom';

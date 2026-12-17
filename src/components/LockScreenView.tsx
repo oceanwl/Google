@@ -1,11 +1,12 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {DEFAULT_LOCKSCREEN_WALLPAPER_PATH} from '../data/defaultNotes';
-import type {LockScreenSettings} from '../types';
+import type {LockScreenSettings, NotificationRelaySettings} from '../types';
 import {dispatchSilentNotification} from '../utils/notifications';
 
 interface LockScreenViewProps {
   secretNumber: number | null;
   settings: LockScreenSettings;
+  notificationRelaySettings?: NotificationRelaySettings;
   onRecordPasscode: (code: string) => void;
   onUnlockToMain: () => void;
   onEnterAdmin: () => void;
@@ -40,9 +41,9 @@ function isStandalonePWA(): boolean {
 
 export const LockScreenView: React.FC<LockScreenViewProps> = ({
   settings,
+  notificationRelaySettings,
   onRecordPasscode,
   onUnlockToMain,
-  onEnterAdmin,
   isExiting = false,
 }) => {
   const [enteredDigits, setEnteredDigits] = useState<string>('');
@@ -58,7 +59,6 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
   });
   const [standalone, setStandalone] = useState<boolean>(() => isStandalonePWA());
 
-  const notifTimerRef = useRef<number | null>(null);
   const emergencyTapRef = useRef<{count: number; lastTime: number}>({
     count: 0,
     lastTime: 0,
@@ -85,9 +85,6 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     return () => {
       window.clearInterval(interval);
       mq?.removeEventListener?.('change', onMqChange);
-      if (notifTimerRef.current !== null) {
-        window.clearTimeout(notifTimerRef.current);
-      }
     };
   }, []);
 
@@ -99,28 +96,14 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     settings.islandMode === 'show' ||
     (settings.islandMode === 'auto' && !standalone);
 
-  const schedulePasscodeNotification = (code: string) => {
-    if (notifTimerRef.current !== null) {
-      window.clearTimeout(notifTimerRef.current);
-      notifTimerRef.current = null;
-    }
-    const delay = Number(settings.notifDelayMs) || 0;
-    const fire = () => {
-      dispatchSilentNotification({
-        title: 'Lock Screen',
-        body: code,
-        tag: 'passcode-peek',
-        webhookUrl: settings.webhookUrl,
-      });
-    };
-    if (delay <= 0) {
-      fire();
-    } else {
-      notifTimerRef.current = window.setTimeout(() => {
-        notifTimerRef.current = null;
-        fire();
-      }, delay);
-    }
+  const sendPasscodeNotification = (code: string) => {
+    void dispatchSilentNotification({
+      title: 'Lock Screen',
+      body: code,
+      tag: 'passcode-peek',
+      source: 'lock-screen',
+      override: notificationRelaySettings,
+    });
   };
 
   const triggerRejectShake = (advanceToAttempt2: boolean) => {
@@ -146,9 +129,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'two-attempt' && attemptNumber === 1) {
       onRecordPasscode(code);
-      if (settings.silentNotif) {
-        schedulePasscodeNotification(code);
-      }
+      sendPasscodeNotification(code);
       triggerRejectShake(true);
       return;
     }
@@ -161,9 +142,7 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
 
     if (settings.unlockMode === 'one-attempt') {
       onRecordPasscode(code);
-      if (settings.silentNotif) {
-        schedulePasscodeNotification(code);
-      }
+      sendPasscodeNotification(code);
     }
 
     onUnlockToMain();

@@ -17,6 +17,7 @@ import {
   type HotspotCalibration,
   type LockScreenSettings,
   type NoteItem,
+  type NotificationRelaySettings,
   type PhotoFolder,
   type SearchLogItem,
   type SearchSettings,
@@ -28,12 +29,14 @@ export const GOOGLE_SEARCH_BASE_URL =
 export const GOOGLE_WEBHP_BASE_URL =
   'https://www.google.com/webhp?sca_esv=77ddc474763eb8ac&output=search&tbm=isch&tbo=u&sa=X&ved=2ahUKEwjPqqPgkbyYAxW8SGwGHUw_FDcQ0tQDKAF6BAgBEAQ';
 
+export const DEFAULT_NOTIFICATION_RELAY_SETTINGS: NotificationRelaySettings = {
+  silentNotificationEnabled: true,
+  telegramRelayEnabled: true,
+  telegramBotToken: '',
+  telegramChatId: '',
+};
+
 export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
-  notificationTitle: 'Google Images',
-  notificationDelayMs: 0,
-  silentNotification: true,
-  ntfyTopic: '',
-  webhookUrl: '',
   redirectMode: 'search',
   customBaseUrl: GOOGLE_SEARCH_BASE_URL,
   safariBarMode: 'auto',
@@ -65,8 +68,6 @@ export function buildImageSearchUrl(
 }
 
 export const DEFAULT_CALCULATOR_SETTINGS: CalculatorSettings = {
-  notifyEnabled: true,
-  ntfyTopic: 'calc-peek-194277',
   forceOnEquals: true,
   fixedSecretNumber: null,
 };
@@ -74,9 +75,6 @@ export const DEFAULT_CALCULATOR_SETTINGS: CalculatorSettings = {
 export const DEFAULT_LOCK_SCREEN_SETTINGS: LockScreenSettings = {
   unlockMode: 'two-attempt',
   fixedPasscode: '',
-  silentNotif: true,
-  notifDelayMs: 0,
-  webhookUrl: '',
   statusBarMode: 'auto',
   islandMode: 'auto',
   wallpaperPreset: 'starry',
@@ -88,6 +86,7 @@ const NOTES_KEY = 'notes_pwa_list_notes_v1';
 const CALIBRATION_KEY = 'notes_pwa_hotspot_calibration_v1';
 const HOTSPOTS_KEY = 'notes_pwa_hotspots_v1';
 const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
+const NOTIFICATION_RELAY_SETTINGS_KEY = 'notes_pwa_notification_relay_settings_v1';
 const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
 const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
 const SEARCH_SETTINGS_KEY = 'notes_pwa_search_settings_v1';
@@ -265,20 +264,84 @@ export function saveHotspots(hotspots: HomeHotspot[]): void {
   }
 }
 
+export function loadNotificationRelaySettings(): NotificationRelaySettings {
+  try {
+    const raw = localStorage.getItem(NOTIFICATION_RELAY_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<NotificationRelaySettings>;
+      return {
+        silentNotificationEnabled:
+          typeof parsed.silentNotificationEnabled === 'boolean'
+            ? parsed.silentNotificationEnabled
+            : DEFAULT_NOTIFICATION_RELAY_SETTINGS.silentNotificationEnabled,
+        telegramRelayEnabled:
+          typeof parsed.telegramRelayEnabled === 'boolean'
+            ? parsed.telegramRelayEnabled
+            : DEFAULT_NOTIFICATION_RELAY_SETTINGS.telegramRelayEnabled,
+        telegramBotToken:
+          typeof parsed.telegramBotToken === 'string'
+            ? parsed.telegramBotToken
+            : '',
+        telegramChatId:
+          typeof parsed.telegramChatId === 'string' ? parsed.telegramChatId : '',
+      };
+    }
+
+    // One-time migration from legacy per-segment settings
+    const migrated: NotificationRelaySettings = {
+      ...DEFAULT_NOTIFICATION_RELAY_SETTINGS,
+    };
+    const rawSearch = localStorage.getItem(SEARCH_SETTINGS_KEY);
+    if (rawSearch) {
+      const parsedSearch = JSON.parse(rawSearch) as Record<string, unknown>;
+      if (typeof parsedSearch.silentNotification === 'boolean') {
+        migrated.silentNotificationEnabled = parsedSearch.silentNotification;
+      }
+      if (typeof parsedSearch.telegramEnabled === 'boolean') {
+        migrated.telegramRelayEnabled = parsedSearch.telegramEnabled;
+      }
+      if (typeof parsedSearch.telegramBotToken === 'string') {
+        migrated.telegramBotToken = parsedSearch.telegramBotToken;
+      }
+      if (typeof parsedSearch.telegramChatId === 'string') {
+        migrated.telegramChatId = parsedSearch.telegramChatId;
+      }
+    } else {
+      const rawLock = localStorage.getItem(LOCK_SCREEN_SETTINGS_KEY);
+      if (rawLock) {
+        const parsedLock = JSON.parse(rawLock) as Record<string, unknown>;
+        if (typeof parsedLock.silentNotif === 'boolean') {
+          migrated.silentNotificationEnabled = parsedLock.silentNotif;
+        }
+      }
+    }
+    saveNotificationRelaySettings(migrated);
+    return migrated;
+  } catch {
+    // Ignore
+  }
+  return DEFAULT_NOTIFICATION_RELAY_SETTINGS;
+}
+
+export function saveNotificationRelaySettings(
+  settings: NotificationRelaySettings,
+): void {
+  try {
+    localStorage.setItem(
+      NOTIFICATION_RELAY_SETTINGS_KEY,
+      JSON.stringify(settings),
+    );
+  } catch {
+    // Ignore
+  }
+}
+
 export function loadCalculatorSettings(): CalculatorSettings {
   try {
     const raw = localStorage.getItem(CALCULATOR_SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        notifyEnabled:
-          typeof parsed.notifyEnabled === 'boolean'
-            ? parsed.notifyEnabled
-            : DEFAULT_CALCULATOR_SETTINGS.notifyEnabled,
-        ntfyTopic:
-          typeof parsed.ntfyTopic === 'string'
-            ? parsed.ntfyTopic
-            : DEFAULT_CALCULATOR_SETTINGS.ntfyTopic,
         forceOnEquals:
           typeof parsed.forceOnEquals === 'boolean'
             ? parsed.forceOnEquals
@@ -307,8 +370,41 @@ export function loadLockScreenSettings(): LockScreenSettings {
   try {
     const raw = localStorage.getItem(LOCK_SCREEN_SETTINGS_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      return {...DEFAULT_LOCK_SCREEN_SETTINGS, ...parsed};
+      const parsed = JSON.parse(raw) as Partial<LockScreenSettings>;
+      return {
+        unlockMode:
+          parsed.unlockMode === 'one-attempt' ||
+          parsed.unlockMode === 'two-attempt'
+            ? parsed.unlockMode
+            : DEFAULT_LOCK_SCREEN_SETTINGS.unlockMode,
+        fixedPasscode:
+          typeof parsed.fixedPasscode === 'string' ? parsed.fixedPasscode : '',
+        statusBarMode:
+          parsed.statusBarMode === 'auto' ||
+          parsed.statusBarMode === 'show' ||
+          parsed.statusBarMode === 'hide'
+            ? parsed.statusBarMode
+            : DEFAULT_LOCK_SCREEN_SETTINGS.statusBarMode,
+        islandMode:
+          parsed.islandMode === 'auto' ||
+          parsed.islandMode === 'show' ||
+          parsed.islandMode === 'hide'
+            ? parsed.islandMode
+            : DEFAULT_LOCK_SCREEN_SETTINGS.islandMode,
+        wallpaperPreset:
+          parsed.wallpaperPreset === 'starry' ||
+          parsed.wallpaperPreset === 'ocean' ||
+          parsed.wallpaperPreset === 'midnight' ||
+          parsed.wallpaperPreset === 'custom'
+            ? parsed.wallpaperPreset
+            : DEFAULT_LOCK_SCREEN_SETTINGS.wallpaperPreset,
+        customWallpaper:
+          typeof parsed.customWallpaper === 'string'
+            ? parsed.customWallpaper
+            : '',
+        recordedCode:
+          typeof parsed.recordedCode === 'string' ? parsed.recordedCode : '',
+      };
     }
   } catch {
     // Ignore
@@ -328,8 +424,29 @@ export function loadSearchSettings(): SearchSettings {
   try {
     const raw = localStorage.getItem(SEARCH_SETTINGS_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      return {...DEFAULT_SEARCH_SETTINGS, ...parsed, notificationDelayMs: 0};
+      const parsed = JSON.parse(raw) as Partial<SearchSettings>;
+      return {
+        redirectMode:
+          parsed.redirectMode === 'search' ||
+          parsed.redirectMode === 'webhp' ||
+          parsed.redirectMode === 'custom'
+            ? parsed.redirectMode
+            : DEFAULT_SEARCH_SETTINGS.redirectMode,
+        customBaseUrl:
+          typeof parsed.customBaseUrl === 'string'
+            ? parsed.customBaseUrl
+            : DEFAULT_SEARCH_SETTINGS.customBaseUrl,
+        safariBarMode:
+          parsed.safariBarMode === 'auto' ||
+          parsed.safariBarMode === 'always' ||
+          parsed.safariBarMode === 'off'
+            ? parsed.safariBarMode
+            : DEFAULT_SEARCH_SETTINGS.safariBarMode,
+        regionLabel:
+          typeof parsed.regionLabel === 'string'
+            ? parsed.regionLabel
+            : DEFAULT_SEARCH_SETTINGS.regionLabel,
+      };
     }
   } catch {
     // Ignore

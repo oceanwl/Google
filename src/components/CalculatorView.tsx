@@ -1,12 +1,16 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import type {CalculatorSettings, CalendarClockOverride} from '../types';
+import type {
+  CalculatorSettings,
+  CalendarClockOverride,
+  NotificationRelaySettings,
+} from '../types';
 import {extractFirstFourDigitDdMm} from '../utils/dateFormatDetector';
 import {dispatchSilentNotification} from '../utils/notifications';
 
 interface CalculatorViewProps {
   secretNumber: number | null;
   settings: CalculatorSettings;
-  onUpdateSettings?: (next: CalculatorSettings) => void;
+  notificationRelaySettings?: NotificationRelaySettings;
   onDetectDdMm?: (val: CalendarClockOverride) => void;
   onBackToHome: () => void;
   isExiting?: boolean;
@@ -582,7 +586,7 @@ class CalculatorEngine {
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
   secretNumber,
   settings,
-  onUpdateSettings,
+  notificationRelaySettings,
   onDetectDdMm,
   onBackToHome,
   isExiting = false,
@@ -600,11 +604,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   );
   const [, forceRender] = useState(0);
   const [pressedBtn, setPressedBtn] = useState<string | null>(null);
-  const [showTopicModal, setShowTopicModal] = useState(false);
-  const [topicDraft, setTopicDraft] = useState(settings.ntfyTopic || '');
 
-  const modeHoldTimerRef = useRef<number | null>(null);
-  const modeLongPressHandledRef = useRef(false);
   const swipeStartRef = useRef<{x: number; y: number; triggered: boolean} | null>(
     null,
   );
@@ -619,15 +619,16 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const triggerLockScreenSilentNotification = useCallback(
     (expressionText: string) => {
       if (!expressionText) return;
-      // Send silent PWA notification + ntfy.sh silent push directly to device lock screen
-      dispatchSilentNotification({
+      // Send silent lock screen notification and/or Telegram relay according to Main Page settings
+      void dispatchSilentNotification({
         title: 'Calculator',
         body: expressionText,
         tag: 'calc-equals-peek',
-        ntfyTopic: settings.ntfyTopic,
+        source: 'calculator',
+        override: notificationRelaySettings,
       });
     },
-    [settings.ntfyTopic],
+    [notificationRelaySettings],
   );
 
   const handleEquals = useCallback(() => {
@@ -645,7 +646,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   // Desktop keyboard support
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isExiting || showTopicModal) return;
+      if (isExiting) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key >= '0' && e.key <= '9') {
         engine.digit(e.key);
@@ -677,7 +678,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [engine, handleEquals, isExiting, rerender, showTopicModal]);
+  }, [engine, handleEquals, isExiting, rerender]);
 
   // Dynamic font scale matching oceanwl.github.io/Calculator
   const text = engine.displayText;
@@ -808,42 +809,16 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           onPointerDown={(e) => {
             e.preventDefault();
             setPressedBtn('mode');
-            modeLongPressHandledRef.current = false;
-            if (engine.armingStage === 'cleared') {
-              modeHoldTimerRef.current = window.setTimeout(() => {
-                modeHoldTimerRef.current = null;
-                modeLongPressHandledRef.current = true;
-                setPressedBtn(null);
-                setTopicDraft(settings.ntfyTopic || '');
-                setShowTopicModal(true);
-              }, 1500);
-            }
           }}
           onPointerUp={() => {
-            if (modeHoldTimerRef.current !== null) {
-              window.clearTimeout(modeHoldTimerRef.current);
-              modeHoldTimerRef.current = null;
-            }
             const wasPressed = pressedBtn === 'mode';
             setPressedBtn(null);
-            if (wasPressed && !modeLongPressHandledRef.current) {
+            if (wasPressed) {
               onBackToHome();
             }
           }}
-          onPointerCancel={() => {
-            if (modeHoldTimerRef.current !== null) {
-              window.clearTimeout(modeHoldTimerRef.current);
-              modeHoldTimerRef.current = null;
-            }
-            setPressedBtn(null);
-          }}
-          onPointerLeave={() => {
-            if (modeHoldTimerRef.current !== null) {
-              window.clearTimeout(modeHoldTimerRef.current);
-              modeHoldTimerRef.current = null;
-            }
-            setPressedBtn(null);
-          }}
+          onPointerCancel={() => setPressedBtn(null)}
+          onPointerLeave={() => setPressedBtn(null)}
           onClick={(e) => {
             if (e.detail === 0) onBackToHome();
           }}
@@ -1430,55 +1405,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           className="h-[5px] w-[138px] rounded-full bg-white/45 active:bg-white/85 transition-colors"
         />
       </div>
-
-      {/* Hidden ntfy.sh Topic Sheet (opened by C/AC -> 1.5s long-press on Calculator icon) */}
-      {showTopicModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          onClick={() => setShowTopicModal(false)}
-        >
-          <div
-            className="w-full max-w-xs rounded-2xl bg-[#1c1c1e] p-4 text-white shadow-2xl border border-white/10"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-sm font-semibold text-white">
-              ntfy.sh Topic Name
-            </h3>
-            <p className="mt-1 text-xs text-neutral-400">
-              Silent expression notifications on "=" are pushed to this topic.
-            </p>
-            <input
-              type="text"
-              value={topicDraft}
-              onChange={(e) => setTopicDraft(e.target.value)}
-              placeholder="calc-peek-194277"
-              className="mt-3 w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-[#ff9301] focus:outline-none"
-            />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowTopicModal(false)}
-                className="rounded-lg px-3 py-1.5 text-xs font-medium text-neutral-300 hover:bg-white/10"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateSettings?.({
-                    ...settings,
-                    ntfyTopic: topicDraft.trim(),
-                  });
-                  setShowTopicModal(false);
-                }}
-                className="rounded-lg bg-[#ff9301] px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       </main>
     </div>
   );

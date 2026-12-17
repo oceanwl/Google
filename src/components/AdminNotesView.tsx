@@ -39,6 +39,7 @@ import type {
   HotspotCalibration,
   LockScreenSettings,
   NoteItem,
+  NotificationRelaySettings,
   PhotoFolder,
   PhotoItem,
   SearchLogItem,
@@ -54,14 +55,18 @@ import {
   getNonEmptyLines,
 } from '../utils/listEngine';
 import {
+  detectTelegramChats,
   dispatchSilentNotification,
   getNotificationPermissionState,
+  getTelegramServerStatus,
   requestNotificationPermission,
+  type TelegramServerStatus,
 } from '../utils/notifications';
 import {
   DEFAULT_CALCULATOR_SETTINGS,
   DEFAULT_CALIBRATION,
   DEFAULT_LOCK_SCREEN_SETTINGS,
+  DEFAULT_NOTIFICATION_RELAY_SETTINGS,
   DEFAULT_SEARCH_SETTINGS,
 } from '../utils/storage';
 import {applyCalibration} from './HomeScreen';
@@ -73,6 +78,10 @@ interface AdminNotesViewProps {
   onUpdateFolderTitle?: (title: string) => void;
   timestampHeaderText?: string;
   onUpdateTimestampHeaderText?: (text: string) => void;
+  notificationRelaySettings?: NotificationRelaySettings;
+  onUpdateNotificationRelaySettings?: (
+    patch: Partial<NotificationRelaySettings>,
+  ) => void;
   calculatorSettings?: CalculatorSettings;
   onUpdateCalculatorSettings?: (settings: CalculatorSettings) => void;
   lockScreenSettings?: LockScreenSettings;
@@ -170,6 +179,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onUpdateFolderTitle,
   timestampHeaderText = '',
   onUpdateTimestampHeaderText,
+  notificationRelaySettings = DEFAULT_NOTIFICATION_RELAY_SETTINGS,
+  onUpdateNotificationRelaySettings,
   calculatorSettings = DEFAULT_CALCULATOR_SETTINGS,
   onUpdateCalculatorSettings,
   lockScreenSettings = DEFAULT_LOCK_SCREEN_SETTINGS,
@@ -225,9 +236,28 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   const [showTargetPicker, setShowTargetPicker] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
-  const [searchTestMsg, setSearchTestMsg] = useState<string | null>(null);
-  const [searchRelayMsg, setSearchRelayMsg] = useState<string | null>(null);
+  const [silentNotifTestMsg, setSilentNotifTestMsg] = useState<string | null>(
+    null,
+  );
+  const [telegramRelayMsg, setTelegramRelayMsg] = useState<string | null>(null);
+  const [isDetectingTelegram, setIsDetectingTelegram] = useState(false);
+  const [telegramServerStatus, setTelegramServerStatus] =
+    useState<TelegramServerStatus>({
+      serverBotConfigured: false,
+      serverChatConfigured: false,
+    });
   const [isSavingImage, setIsSavingImage] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'main-page') return;
+    let active = true;
+    void getTelegramServerStatus(true).then((status) => {
+      if (active) setTelegramServerStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const calibrationRef = useRef(calibration);
@@ -1391,6 +1421,265 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               </div>
             </section>
 
+            {/* Consolidated Notifications & Telegram Relay (Search, Calculator & Lock Screen) */}
+            <section className="rounded-2xl bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
+              <div>
+                <h2 className="font-display text-base font-semibold text-neutral-900">
+                  Notifications &amp; Telegram Relay
+                </h2>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  Unified controls for Search, Calculator, and Lock Screen.
+                </p>
+              </div>
+
+              <div className="divide-y divide-neutral-100">
+                {/* Toggle 1: Silent Notification */}
+                <div className="py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="pr-3">
+                      <p className="text-[15px] font-semibold text-neutral-900">
+                        Silent Notification
+                      </p>
+                      <p className="mt-0.5 text-xs text-neutral-500">
+                        Send silent alerts to Lock Screen across Search, Calculator, and Lock Screen.
+                      </p>
+                    </div>
+                    <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={notificationRelaySettings.silentNotificationEnabled}
+                        onChange={async (e) => {
+                          const checked = e.target.checked;
+                          onUpdateNotificationRelaySettings?.({
+                            silentNotificationEnabled: checked,
+                          });
+                          if (checked) {
+                            await requestNotificationPermission();
+                            setNotifPerm(getNotificationPermissionState());
+                          }
+                        }}
+                        className="peer sr-only"
+                      />
+                      <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-xs text-neutral-500">
+                      Permission:{' '}
+                      <strong className="text-neutral-700">
+                        {notifPerm === 'granted'
+                          ? 'Granted'
+                          : notifPerm === 'denied'
+                            ? 'Denied (check device Settings)'
+                            : notifPerm === 'unsupported'
+                              ? 'Add to Home Screen on iOS'
+                              : 'Not enabled'}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await requestNotificationPermission();
+                        const perm = getNotificationPermissionState();
+                        setNotifPerm(perm);
+                        const res = await dispatchSilentNotification({
+                          title: 'Google Images',
+                          body: 'Test silent notification',
+                          tag: 'main-setting-test-notif',
+                          source: 'test',
+                          override: {
+                            ...notificationRelaySettings,
+                            telegramRelayEnabled: false,
+                          },
+                        });
+                        if (res.notified) {
+                          setSilentNotifTestMsg(
+                            'Silent notification sent to Lock Screen.',
+                          );
+                        } else if (!notificationRelaySettings.silentNotificationEnabled) {
+                          setSilentNotifTestMsg(
+                            'Silent Notification is turned off. Enable the switch above to preview.',
+                          );
+                        } else {
+                          setSilentNotifTestMsg(
+                            'Enable notification permission first (or install to iPhone Home Screen).',
+                          );
+                        }
+                      }}
+                      className="shrink-0 rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100"
+                    >
+                      Test Alert
+                    </button>
+                  </div>
+                  {silentNotifTestMsg && (
+                    <p className="rounded-xl bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
+                      {silentNotifTestMsg}
+                    </p>
+                  )}
+                </div>
+
+                {/* Toggle 2: Telegram Relay */}
+                <div className="pt-3.5 pb-1 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="pr-3">
+                      <p className="text-[15px] font-semibold text-neutral-900">
+                        Telegram Relay
+                      </p>
+                      <p className="mt-0.5 text-xs text-neutral-500">
+                        Relay Search, Calculator, and Lock Screen alerts to a Telegram user or bot.
+                      </p>
+                    </div>
+                    <label className="relative inline-flex cursor-pointer items-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={notificationRelaySettings.telegramRelayEnabled}
+                        onChange={(e) =>
+                          onUpdateNotificationRelaySettings?.({
+                            telegramRelayEnabled: e.target.checked,
+                          })
+                        }
+                        className="peer sr-only"
+                      />
+                      <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Telegram Bot Token (@BotFather)
+                    </label>
+                    <input
+                      type="password"
+                      value={notificationRelaySettings.telegramBotToken}
+                      onChange={(e) =>
+                        onUpdateNotificationRelaySettings?.({
+                          telegramBotToken: e.target.value,
+                        })
+                      }
+                      placeholder={
+                        telegramServerStatus.serverBotConfigured
+                          ? 'Configured on server (optional override)'
+                          : '123456789:ABCdef...'
+                      }
+                      autoComplete="off"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Telegram User / Chat ID or @username
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={notificationRelaySettings.telegramChatId}
+                        onChange={(e) =>
+                          onUpdateNotificationRelaySettings?.({
+                            telegramChatId: e.target.value,
+                          })
+                        }
+                        placeholder={
+                          telegramServerStatus.serverChatConfigured
+                            ? 'Configured on server (optional override)'
+                            : 'e.g. 123456789 or @username'
+                        }
+                        autoComplete="off"
+                        className="flex-1 min-w-0 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={isDetectingTelegram}
+                        onClick={async () => {
+                          setIsDetectingTelegram(true);
+                          setTelegramRelayMsg(null);
+                          const detected = await detectTelegramChats(
+                            notificationRelaySettings.telegramBotToken,
+                          );
+                          setIsDetectingTelegram(false);
+                          if (detected.ok && detected.chatId) {
+                            onUpdateNotificationRelaySettings?.({
+                              telegramChatId: detected.chatId,
+                              telegramRelayEnabled: true,
+                            });
+                            const firstLabel =
+                              detected.chats?.[0]?.label || detected.chatId;
+                            setTelegramRelayMsg(
+                              `Detected Telegram chat: ${firstLabel}`,
+                            );
+                          } else {
+                            setTelegramRelayMsg(
+                              detected.error ||
+                                'Open your bot in Telegram, press Start, then tap Detect ID.',
+                            );
+                          }
+                        }}
+                        className="shrink-0 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-neutral-50 disabled:opacity-50"
+                      >
+                        {isDetectingTelegram ? 'Checking...' : 'Detect ID'}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[11px] text-neutral-500">
+                      Open your bot in Telegram and send <strong>/start</strong>, then tap <strong>Detect ID</strong>.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const hasBot = Boolean(
+                          notificationRelaySettings.telegramBotToken.trim() ||
+                            telegramServerStatus.serverBotConfigured,
+                        );
+                        const hasChat = Boolean(
+                          notificationRelaySettings.telegramChatId.trim() ||
+                            telegramServerStatus.serverChatConfigured,
+                        );
+                        if (!hasBot || !hasChat) {
+                          setTelegramRelayMsg(
+                            'Enter your Telegram Bot Token and User/Chat ID first.',
+                          );
+                          return;
+                        }
+                        const res = await dispatchSilentNotification({
+                          title: 'Main Page Test',
+                          body: 'Telegram relay test message',
+                          tag: 'main-setting-telegram-test',
+                          source: 'test',
+                          override: {
+                            ...notificationRelaySettings,
+                            silentNotificationEnabled: false,
+                            telegramRelayEnabled: true,
+                          },
+                        });
+                        if (res.telegramRelayed) {
+                          setTelegramRelayMsg(
+                            `Relayed to Telegram (${res.telegramRecipient || notificationRelaySettings.telegramChatId || 'server chat'}).`,
+                          );
+                        } else if (res.telegramError) {
+                          setTelegramRelayMsg(res.telegramError);
+                        } else {
+                          setTelegramRelayMsg(
+                            'Could not send Telegram test message. Check Bot Token and Chat ID.',
+                          );
+                        }
+                      }}
+                      className="self-start rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                    >
+                      Test Telegram Relay
+                    </button>
+                    {telegramRelayMsg && (
+                      <p className="rounded-xl bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
+                        {telegramRelayMsg}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
             {/* Home Screen Key Map */}
             <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between gap-2">
@@ -1592,7 +1881,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       Calculator Settings
                     </h2>
                     <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-                      Configure secret number forcing, silent Lock Screen alerts on equals, and ntfy.sh push integration.
+                      Configure secret number forcing and equals behavior.
                     </p>
                   </div>
                 </div>
@@ -1611,74 +1900,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             </section>
 
             <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
-
               <div className="divide-y divide-neutral-100">
-                {/* Always-On Silent Notification & Return Icon */}
-                <div className="py-3">
-                  <p className="text-sm font-medium text-neutral-900">
-                    Silent Notification &amp; Return Icon
-                  </p>
-                  <p className="mt-0.5 text-xs text-neutral-500">
-                    Silent notifications are always sent to Lock Screen when &ldquo;=&rdquo; is pressed. Pressing the icon on the top right returns to the Main Page.
-                  </p>
-                </div>
-
-                {/* Permission Status & Test */}
-                <div className="flex items-center justify-between py-3">
-                  <div className="pr-4">
-                    <p className="text-sm font-medium text-neutral-900">
-                      Lock Screen Notification Permission
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      {notifPerm === 'granted'
-                        ? 'Granted (silent notifications ready)'
-                        : notifPerm === 'denied'
-                          ? 'Denied — enable in device Settings > Notifications'
-                          : notifPerm === 'unsupported'
-                            ? 'Add to Home Screen on iOS for PWA notifications'
-                            : 'Tap Test to allow silent Lock Screen notifications'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await requestNotificationPermission();
-                      setNotifPerm(getNotificationPermissionState());
-                      await dispatchSilentNotification({
-                        title: 'Calculator',
-                        body: '12 + 34 × 56',
-                        tag: 'calc-test-peek',
-                        ntfyTopic: calculatorSettings.ntfyTopic,
-                      });
-                    }}
-                    className="shrink-0 rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100"
-                  >
-                    Test
-                  </button>
-                </div>
-
-                {/* ntfy.sh Topic */}
-                <div className="py-3">
-                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
-                    Optional ntfy.sh Topic (Silent Push)
-                  </label>
-                  <input
-                    type="text"
-                    value={calculatorSettings.ntfyTopic}
-                    onChange={(e) =>
-                      onUpdateCalculatorSettings?.({
-                        ...calculatorSettings,
-                        ntfyTopic: e.target.value,
-                      })
-                    }
-                    placeholder="calc-peek-194277"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
-                  />
-                  <p className="mt-1 text-[11px] text-neutral-400">
-                    Also adjustable inside Calculator via C/AC &rarr; hold top-right icon 1.5s.
-                  </p>
-                </div>
-
                 {/* Force on Equals */}
                 <div className="flex items-center justify-between py-3">
                   <div className="pr-4">
@@ -1727,7 +1949,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               </div>
 
               <p className="rounded-xl bg-neutral-50 p-3 text-xs leading-relaxed text-neutral-500">
-                Tip: In Calculator, tap the bottom home indicator bar (or swipe up from it) to return to the Main Page.
+                Tip: In Calculator, tap the top-right icon or bottom home indicator bar (or swipe up from it) to return to the Main Page.
               </p>
             </section>
           </div>
@@ -1774,7 +1996,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       Lock Screen Settings
                     </h2>
                     <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-                      Configure 2-attempt passcode capture, silent alerts, custom wallpapers, and unlock behavior to return to the Main Page.
+                      Configure 2-attempt passcode capture, custom wallpapers, and unlock behavior to return to the Main Page.
                     </p>
                   </div>
                 </div>
@@ -1870,83 +2092,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       })
                     }
                     placeholder="Leave blank so any 4 digits unlock"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-
-
-                {/* Send Silent Passcode Notification */}
-                <div className="flex items-center justify-between py-3">
-                  <div className="pr-4">
-                    <p className="text-sm font-medium text-neutral-900">
-                      Silent Passcode Notification
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      Sends 1st entered 4-digit passcode via silent PWA notification
-                    </p>
-                  </div>
-                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={lockScreenSettings.silentNotif}
-                      onChange={async (e) => {
-                        const checked = e.target.checked;
-                        onUpdateLockScreenSettings?.({
-                          ...lockScreenSettings,
-                          silentNotif: checked,
-                        });
-                        if (checked) {
-                          await requestNotificationPermission();
-                          setNotifPerm(getNotificationPermissionState());
-                        }
-                      }}
-                      className="peer sr-only"
-                    />
-                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
-                  </label>
-                </div>
-
-                {/* Notification Delay & Webhook */}
-                <div className="flex items-center justify-between py-3 gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-neutral-900">
-                      Notification Delay
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      Wait before firing after 1st passcode entry
-                    </p>
-                  </div>
-                  <select
-                    value={String(lockScreenSettings.notifDelayMs)}
-                    onChange={(e) =>
-                      onUpdateLockScreenSettings?.({
-                        ...lockScreenSettings,
-                        notifDelayMs: Number(e.target.value) || 0,
-                      })
-                    }
-                    className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:border-blue-500 focus:outline-none"
-                  >
-                    <option value="0">Immediate</option>
-                    <option value="2000">2 seconds</option>
-                    <option value="5000">5 seconds</option>
-                    <option value="10000">10 seconds</option>
-                  </select>
-                </div>
-
-                <div className="py-3">
-                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
-                    Optional Webhook / ntfy.sh URL
-                  </label>
-                  <input
-                    type="url"
-                    value={lockScreenSettings.webhookUrl}
-                    onChange={(e) =>
-                      onUpdateLockScreenSettings?.({
-                        ...lockScreenSettings,
-                        webhookUrl: e.target.value,
-                      })
-                    }
-                    placeholder="https://ntfy.sh/your-private-topic"
                     className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -2069,7 +2214,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       Search Settings
                     </h2>
                     <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-                      Configure Google redirect endpoints, silent search alerts, push relays, Safari toolbar, and view recent queries.
+                      Configure Google redirect endpoints, Safari toolbar, and view recent queries.
                     </p>
                   </div>
                 </div>
@@ -2090,175 +2235,6 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
             <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
 
               <div className="divide-y divide-neutral-100">
-                {/* Permission Status & Test */}
-                <div className="py-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium text-neutral-900">
-                        Lock-Screen Notification Permission
-                      </p>
-                      <p className="text-xs text-neutral-500">
-                        {notifPerm === 'granted'
-                          ? 'Granted (silent search alerts ready)'
-                          : notifPerm === 'denied'
-                            ? 'Denied — enable in device Settings > Notifications'
-                            : notifPerm === 'unsupported'
-                              ? 'Add to Home Screen on iOS for PWA notifications'
-                              : 'Tap Test to allow silent Lock Screen notifications'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await requestNotificationPermission();
-                        setNotifPerm(getNotificationPermissionState());
-                        const res = await dispatchSilentNotification({
-                          title:
-                            searchSettings.notificationTitle || 'Google Images',
-                          body: 'Golden retriever puppy',
-                          tag: 'search-test-peek',
-                          delayMs: 0,
-                          silent: searchSettings.silentNotification,
-                        });
-                        if (res.notified) {
-                          setSearchTestMsg(
-                            'Silent alert sent immediately (0s). Lock screen to preview.',
-                          );
-                        } else {
-                          setSearchTestMsg(
-                            'Enable notification permission first (or install to iPhone Home Screen).',
-                          );
-                        }
-                      }}
-                      className="shrink-0 rounded-full bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100"
-                    >
-                      Test
-                    </button>
-                  </div>
-                  {searchTestMsg && (
-                    <p className="rounded-xl bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
-                      {searchTestMsg}
-                    </p>
-                  )}
-                </div>
-
-                {/* Notification Title */}
-                <div className="py-3">
-                  <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
-                    Notification Title
-                  </label>
-                  <input
-                    type="text"
-                    value={searchSettings.notificationTitle}
-                    onChange={(e) =>
-                      onUpdateSearchSettings?.({
-                        notificationTitle: e.target.value,
-                      })
-                    }
-                    placeholder="Google Images"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-
-                {/* Silent Delivery Toggle */}
-                <div className="flex items-center justify-between py-3">
-                  <div className="pr-4">
-                    <p className="text-sm font-medium text-neutral-900">
-                      Silent Delivery
-                    </p>
-                    <p className="text-xs text-neutral-500">
-                      Send search query without sound or vibration
-                    </p>
-                  </div>
-                  <label className="relative inline-flex cursor-pointer items-center shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={searchSettings.silentNotification}
-                      onChange={(e) =>
-                        onUpdateSearchSettings?.({
-                          silentNotification: e.target.checked,
-                        })
-                      }
-                      className="peer sr-only"
-                    />
-                    <div className="h-6 w-11 rounded-full bg-neutral-200 peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full" />
-                  </label>
-                </div>
-
-                {/* Remote Push Relay */}
-                <div className="py-3 space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
-                      Optional ntfy.sh Topic Name
-                    </label>
-                    <input
-                      type="text"
-                      value={searchSettings.ntfyTopic}
-                      onChange={(e) =>
-                        onUpdateSearchSettings?.({ntfyTopic: e.target.value})
-                      }
-                      placeholder="e.g. my-private-search-topic"
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
-                      Custom Webhook URL (POST JSON)
-                    </label>
-                    <input
-                      type="url"
-                      value={searchSettings.webhookUrl}
-                      onChange={(e) =>
-                        onUpdateSearchSettings?.({webhookUrl: e.target.value})
-                      }
-                      placeholder="https://..."
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (
-                          !searchSettings.ntfyTopic.trim() &&
-                          !searchSettings.webhookUrl.trim()
-                        ) {
-                          setSearchRelayMsg(
-                            'Enter an ntfy.sh topic or webhook URL first.',
-                          );
-                          return;
-                        }
-                        const res = await dispatchSilentNotification({
-                          title:
-                            searchSettings.notificationTitle || 'Google Images',
-                          body: 'Test search term',
-                          tag: 'search-relay-test',
-                          ntfyTopic: searchSettings.ntfyTopic,
-                          webhookUrl: searchSettings.webhookUrl,
-                          delayMs: 0,
-                          silent: searchSettings.silentNotification,
-                          webhookFormat: 'json',
-                        });
-                        setSearchRelayMsg(
-                          res.relayed
-                            ? 'Relay signal dispatched.'
-                            : 'Could not dispatch relay. Check topic or URL.',
-                        );
-                      }}
-                      className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
-                    >
-                      Test Remote Relay
-                    </button>
-                    {searchRelayMsg && (
-                      <span className="text-xs text-neutral-500">
-                        {searchRelayMsg}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
                 {/* Redirect Endpoint */}
                 <div className="py-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
