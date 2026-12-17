@@ -630,18 +630,27 @@ export const SearchView: React.FC<SearchViewProps> = ({
       {/* Google Mobile Top Header */}
       <header className="w-full shrink-0 pt-[env(safe-area-inset-top)] px-2 sm:px-5">
         <div className="mt-[5mm] flex items-center justify-between h-[52px]">
-          {/* Left: Hamburger + ALL / IMAGES Tabs */}
-          <div className="flex items-center gap-1 sm:gap-2">
+          {/* Left: Close (X) + Hamburger + ALL / IMAGES Tabs */}
+          <div className="flex items-center gap-0.5 sm:gap-1.5">
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition"
+              aria-label="Close and return to Main Screen"
+            >
+              <X className="w-[21px] h-[21px]" strokeWidth={2.1} />
+            </button>
+
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition"
+              className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition"
               aria-label="Open menu and settings"
             >
               <Menu className="w-[22px] h-[22px]" strokeWidth={2} />
             </button>
 
-            <nav className="flex items-center gap-4 sm:gap-6 ml-1" aria-label="Search modes">
+            <nav className="flex items-center gap-3.5 sm:gap-5 ml-1" aria-label="Search modes">
               <button
                 type="button"
                 onClick={() => setActiveTab('all')}
