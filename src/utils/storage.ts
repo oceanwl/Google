@@ -2,7 +2,9 @@ import {
   ANIMALS_LIST_NOTE,
   DEFAULT_NOTES,
   DEFAULT_SCREENSHOT_PATH,
+  FRUITS_AND_VEGETABLE_LIST_NOTE,
   OBJECTS_LIST_NOTE,
+  VEHICLES_LIST_NOTE,
 } from '../data/defaultNotes';
 import {
   DEFAULT_PHOTO_FOLDERS,
@@ -404,6 +406,8 @@ export function saveCalendarClockOverride(
 
 const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
 const ANIMALS_NOTE_MIGRATED_KEY = 'notes_pwa_animals_note_v2';
+const VEHICLES_NOTE_MIGRATED_KEY = 'notes_pwa_vehicles_note_v1';
+const FRUITS_VEGETABLE_NOTE_MIGRATED_KEY = 'notes_pwa_fruits_vegetable_note_v1';
 
 export function loadNotes(): NoteItem[] {
   try {
@@ -412,6 +416,8 @@ export function loadNotes(): NoteItem[] {
       localStorage.setItem(NOTES_KEY, JSON.stringify(DEFAULT_NOTES));
       localStorage.setItem(OBJECTS_NOTE_MIGRATED_KEY, '1');
       localStorage.setItem(ANIMALS_NOTE_MIGRATED_KEY, '1');
+      localStorage.setItem(VEHICLES_NOTE_MIGRATED_KEY, '1');
+      localStorage.setItem(FRUITS_VEGETABLE_NOTE_MIGRATED_KEY, '1');
       return DEFAULT_NOTES;
     }
     const parsed = JSON.parse(raw);
@@ -439,6 +445,47 @@ export function loadNotes(): NoteItem[] {
           updated = updated.map((n: NoteItem) => {
             if (n.id === ANIMALS_LIST_NOTE.id) {
               return {...ANIMALS_LIST_NOTE, updatedAt: Date.now()};
+            }
+            return n;
+          });
+          changed = true;
+        }
+      }
+
+      if (!localStorage.getItem(VEHICLES_NOTE_MIGRATED_KEY)) {
+        localStorage.setItem(VEHICLES_NOTE_MIGRATED_KEY, '1');
+        const hasVehicles = updated.some(
+          (n: NoteItem) => n.id === VEHICLES_LIST_NOTE.id,
+        );
+        if (!hasVehicles) {
+          updated = [{...VEHICLES_LIST_NOTE, updatedAt: Date.now()}, ...updated];
+          changed = true;
+        } else {
+          updated = updated.map((n: NoteItem) => {
+            if (n.id === VEHICLES_LIST_NOTE.id) {
+              return {...VEHICLES_LIST_NOTE, updatedAt: Date.now()};
+            }
+            return n;
+          });
+          changed = true;
+        }
+      }
+
+      if (!localStorage.getItem(FRUITS_VEGETABLE_NOTE_MIGRATED_KEY)) {
+        localStorage.setItem(FRUITS_VEGETABLE_NOTE_MIGRATED_KEY, '1');
+        const hasFruits = updated.some(
+          (n: NoteItem) => n.id === FRUITS_AND_VEGETABLE_LIST_NOTE.id,
+        );
+        if (!hasFruits) {
+          updated = [
+            {...FRUITS_AND_VEGETABLE_LIST_NOTE, updatedAt: Date.now()},
+            ...updated,
+          ];
+          changed = true;
+        } else {
+          updated = updated.map((n: NoteItem) => {
+            if (n.id === FRUITS_AND_VEGETABLE_LIST_NOTE.id) {
+              return {...FRUITS_AND_VEGETABLE_LIST_NOTE, updatedAt: Date.now()};
             }
             return n;
           });
