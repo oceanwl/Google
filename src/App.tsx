@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {AdminNotesView} from './components/AdminNotesView';
 import {CalculatorView} from './components/CalculatorView';
 import {HomeScreen} from './components/HomeScreen';
@@ -65,6 +66,7 @@ export default function App() {
   const [viewKey, setViewKey] = useState(0);
   const exitTimerRef = useRef<number | null>(null);
   const homeFadeTimerRef = useRef<number | null>(null);
+  const pendingExternalSearchReturnRef = useRef(false);
   const [notes, setNotes] = useState<NoteItem[]>(() => loadNotes());
   const [folderTitle, setFolderTitle] = useState<string>(() => loadFolderTitle());
   const [timestampHeaderText, setTimestampHeaderText] = useState<string>(() =>
@@ -328,6 +330,86 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const EXTERNAL_RETURN_KEY = 'pwa_external_search_return_v1';
+
+    try {
+      sessionStorage.removeItem(EXTERNAL_RETURN_KEY);
+    } catch {
+      // Ignore
+    }
+
+    const hasPendingExternalReturn = () => {
+      if (pendingExternalSearchReturnRef.current) return true;
+      try {
+        return sessionStorage.getItem(EXTERNAL_RETURN_KEY) === '1';
+      } catch {
+        return false;
+      }
+    };
+
+    const snapToHome = (clearFlag: boolean) => {
+      if (clearFlag) {
+        pendingExternalSearchReturnRef.current = false;
+        try {
+          sessionStorage.removeItem(EXTERNAL_RETURN_KEY);
+        } catch {
+          // Ignore
+        }
+      }
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      if (homeFadeTimerRef.current !== null) {
+        window.clearTimeout(homeFadeTimerRef.current);
+        homeFadeTimerRef.current = null;
+      }
+      flushSync(() => {
+        setExitingMode(null);
+        setHomeFadingOut(false);
+        setSkipEnterForApp(false);
+        setMode('home');
+      });
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+
+    const handleLeave = () => {
+      if (hasPendingExternalReturn()) {
+        snapToHome(false);
+      }
+    };
+
+    const handleReturn = () => {
+      if (document.visibilityState === 'hidden') {
+        handleLeave();
+        return;
+      }
+      if (hasPendingExternalReturn()) {
+        snapToHome(true);
+      }
+    };
+
+    window.addEventListener('pagehide', handleLeave);
+    window.addEventListener('pageshow', handleReturn);
+    window.addEventListener('popstate', handleReturn);
+    window.addEventListener('focus', handleReturn);
+    document.addEventListener('visibilitychange', handleReturn);
+
+    return () => {
+      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('pageshow', handleReturn);
+      window.removeEventListener('popstate', handleReturn);
+      window.removeEventListener('focus', handleReturn);
+      document.removeEventListener('visibilitychange', handleReturn);
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current);
@@ -337,6 +419,15 @@ export default function App() {
       }
     };
   }, []);
+
+  const handleMarkExternalSearchNavigate = () => {
+    pendingExternalSearchReturnRef.current = true;
+    try {
+      sessionStorage.setItem('pwa_external_search_return_v1', '1');
+    } catch {
+      // Ignore
+    }
+  };
 
   const transitionToMode = (nextMode: AppMode) => {
     if (nextMode !== 'admin') {
@@ -686,6 +777,7 @@ export default function App() {
           onClearLog={handleClearSearchLog}
           isExiting={exitingMode === 'search'}
           skipEnterAnimation={skipEnterForApp}
+          onExternalSearchNavigate={handleMarkExternalSearchNavigate}
           onBackToHome={() => transitionToMode('home')}
         />
       )}

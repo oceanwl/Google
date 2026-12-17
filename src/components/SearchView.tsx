@@ -40,6 +40,7 @@ interface SearchViewProps {
   onAddLog: (item: SearchLogItem) => void;
   onClearLog: () => void;
   onDetectDdMm?: (val: CalendarClockOverride) => void;
+  onExternalSearchNavigate?: () => void;
   onBackToHome: () => void;
   isExiting?: boolean;
   skipEnterAnimation?: boolean;
@@ -234,6 +235,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   onAddLog,
   onClearLog,
   onDetectDdMm,
+  onExternalSearchNavigate,
   onBackToHome,
   isExiting = false,
   skipEnterAnimation = false,
@@ -459,7 +461,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
       setStatusToast('Notification dispatched — tap Open Google below.');
     } else {
       launchedExternalSearchRef.current = true;
-      window.location.replace(targetUrl);
+      onExternalSearchNavigate?.();
+      window.location.assign(targetUrl);
     }
   };
 
@@ -520,7 +523,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
         setStatusToast('Tap Open Google below for Google Lens.');
       } else {
         launchedExternalSearchRef.current = true;
-        window.location.replace(lensUrl);
+        onExternalSearchNavigate?.();
+        window.location.assign(lensUrl);
       }
     }
   };
@@ -547,7 +551,10 @@ export const SearchView: React.FC<SearchViewProps> = ({
   };
 
   const handleSafariBack = () => {
-    if (hasSearched) return;
+    if (hasSearched) {
+      onBackToHome();
+      return;
+    }
     if (pendingIframeRedirect || query.trim()) {
       handleReload();
     } else {
@@ -628,33 +635,24 @@ export const SearchView: React.FC<SearchViewProps> = ({
       style={{zIndex: isExiting ? 50 : 20}}
     >
       {/* Google Mobile Top Header */}
-      <header className="w-full shrink-0 pt-[env(safe-area-inset-top)] px-2 sm:px-5">
-        <div className="mt-[5mm] flex items-center justify-between h-[52px]">
-          {/* Left: Close (X) + Hamburger + ALL / IMAGES Tabs */}
-          <div className="flex items-center gap-0.5 sm:gap-1.5">
-            <button
-              type="button"
-              onClick={onBackToHome}
-              className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition"
-              aria-label="Close and return to Main Screen"
-            >
-              <X className="w-[21px] h-[21px]" strokeWidth={2.1} />
-            </button>
-
+      <header className="w-full shrink-0 pt-[env(safe-area-inset-top)] px-3 sm:px-5">
+        <div className="mt-[5mm] flex items-center justify-between h-[48px]">
+          {/* Left: Hamburger + ALL / IMAGES Tabs */}
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition"
+              className="min-h-[44px] min-w-[44px] -ml-1 flex items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition"
               aria-label="Open menu and settings"
             >
               <Menu className="w-[22px] h-[22px]" strokeWidth={2} />
             </button>
 
-            <nav className="flex items-center gap-3.5 sm:gap-5 ml-1" aria-label="Search modes">
+            <nav className="flex items-center gap-5 sm:gap-6" aria-label="Search modes">
               <button
                 type="button"
                 onClick={() => setActiveTab('all')}
-                className={`relative min-h-[44px] px-1 flex items-center text-[12px] font-semibold tracking-[0.04em] uppercase whitespace-nowrap shrink-0 transition-colors ${
+                className={`relative h-[48px] px-0.5 flex items-center text-[12px] font-semibold tracking-[0.05em] uppercase whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === 'all'
                     ? 'text-[#1a73e8]'
                     : 'text-[#5f6368] hover:text-[#202124]'
@@ -662,14 +660,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
               >
                 ALL
                 {activeTab === 'all' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#1a73e8]" />
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-t-full bg-[#1a73e8]" />
                 )}
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('images')}
-                className={`relative min-h-[44px] px-1 flex items-center text-[12px] font-semibold tracking-[0.04em] uppercase whitespace-nowrap shrink-0 transition-colors ${
+                className={`relative h-[48px] px-0.5 flex items-center text-[12px] font-semibold tracking-[0.05em] uppercase whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === 'images'
                     ? 'text-[#1a73e8]'
                     : 'text-[#5f6368] hover:text-[#202124]'
@@ -677,14 +675,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
               >
                 IMAGES
                 {activeTab === 'images' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#1a73e8]" />
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-t-full bg-[#1a73e8]" />
                 )}
               </button>
             </nav>
           </div>
 
           {/* Right: PWA Install, Apps Grid, Sign-in (returns to Main Screen) */}
-          <div className="relative flex items-center gap-1 sm:gap-2">
+          <div className="relative flex items-center gap-1 sm:gap-1.5 -mr-1">
             <PWAInstallButton variant="compact" />
 
             <button
@@ -713,14 +711,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-[#f1f3f4] transition"
               aria-label="Return to Main Screen"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1a73e8] text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1a73e8] text-white shadow-[0_1px_2px_rgba(26,115,232,0.28)]">
                 <User className="w-4 h-4" />
               </span>
             </button>
 
             {appsOpen && (
               <div
-                className="absolute right-0 top-[52px] z-40 w-60 rounded-2xl border border-[#dadce0] bg-white p-2 shadow-lg"
+                className="absolute right-1 top-[48px] z-40 w-60 rounded-2xl border border-[#dadce0] bg-white p-2 shadow-lg"
                 onMouseLeave={() => setAppsOpen(false)}
               >
                 <button
@@ -928,7 +926,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onReload={handleReload}
           onShare={() => void handleShare()}
           onOpenSettings={() => setDrawerOpen(true)}
-          disableBack={hasSearched}
         />
       )}
 
