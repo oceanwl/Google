@@ -63,7 +63,7 @@ export default function App() {
     'lock-screen' | 'user' | 'calculator' | 'search' | 'photos' | null
   >(null);
   const [adminInitialTab, setAdminInitialTab] =
-    useState<SettingTab>('lock-screen');
+    useState<SettingTab>('main-page');
   const [homeFadingOut, setHomeFadingOut] = useState(false);
   const [skipEnterForApp, setSkipEnterForApp] = useState(false);
   const [viewKey, setViewKey] = useState(0);
@@ -729,7 +729,7 @@ export default function App() {
           isBackground={mode !== 'home'}
           isFadingOut={homeFadingOut}
           onEnterAdmin={() => {
-            setAdminInitialTab('lock-screen');
+            setAdminInitialTab('main-page');
             transitionToMode('admin');
           }}
           onEnterUser={handleEnterUser}

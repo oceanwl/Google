@@ -203,13 +203,15 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onUpdateCalibration,
   acClearsLockBadges = true,
   onUpdateAcClearsLockBadges,
-  initialTab = 'lock-screen',
+  initialTab = 'main-page',
   photoFolders = DEFAULT_PHOTO_FOLDERS,
   activePhotoFolderId = DEFAULT_PHOTO_FOLDERS[0].id,
   onUpdatePhotoFolders,
   onSelectActivePhotoFolder,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingTab>(initialTab);
+  const [isFunctionDropdownOpen, setIsFunctionDropdownOpen] = useState(false);
+  const functionDropdownRef = useRef<HTMLDivElement | null>(null);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [editingFolderId, setEditingFolderId] = useState<string>(
@@ -222,6 +224,31 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (!isFunctionDropdownOpen) return;
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      if (
+        functionDropdownRef.current &&
+        !functionDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsFunctionDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFunctionDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFunctionDropdownOpen]);
 
   useEffect(() => {
     if (!photoFolders.some((f) => f.id === editingFolderId)) {
@@ -634,7 +661,10 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     const lines = getNonEmptyLines(activeNote.content);
 
     return (
-      <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-white text-neutral-900 animate-slide-in-left">
+      <div
+        className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-white text-neutral-900 animate-slide-in-left"
+        style={{paddingTop: '2mm'}}
+      >
         <header
           className="relative z-20 w-full box-border flex items-center justify-between border-b border-neutral-100 bg-transparent px-2 pb-2"
           style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)'}}
@@ -818,17 +848,20 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   }
 
   const tabs: {id: SettingTab; label: string}[] = [
+    {id: 'main-page', label: 'Main Page'},
     {id: 'lock-screen', label: 'Lock Screen'},
     {id: 'note', label: 'Notes'},
     {id: 'calculator', label: 'Calculator'},
     {id: 'search', label: 'Search'},
     {id: 'photos', label: 'Photos'},
-    {id: 'main-page', label: 'Main Page'},
   ];
 
   // UNIFIED SETTING PAGE WITH FUNCTION DROPDOWN
   return (
-    <div className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-[#F0F4F8] text-neutral-900">
+    <div
+      className="flex min-h-[var(--app-h,100dvh)] w-full flex-col bg-[#F0F4F8] text-neutral-900"
+      style={{paddingTop: '2mm'}}
+    >
       <header
         className="relative z-20 w-full box-border bg-transparent px-3 sm:px-5 pb-2.5"
         style={{paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)'}}
@@ -853,27 +886,60 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
       <main className="mx-auto w-full max-w-4xl flex-1 px-3 sm:px-5 pb-24">
 
         {/* Dropdown Selection for Different Setting Functions */}
-        <div className="mt-3.5 px-0.5">
-          <label htmlFor="setting-function-select" className="sr-only">
+        <div className="mt-3.5 px-0.5" ref={functionDropdownRef}>
+          <label id="setting-function-label" className="sr-only">
             Select Setting Function
           </label>
           <div className="relative">
-            <select
+            <button
+              type="button"
               id="setting-function-select"
-              value={activeTab}
-              onChange={(e) => setActiveTab(e.target.value as SettingTab)}
-              className="w-full appearance-none rounded-2xl border border-neutral-200/90 bg-white py-3.5 pl-4 pr-11 text-[16px] font-semibold text-neutral-900 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer"
+              aria-haspopup="listbox"
+              aria-expanded={isFunctionDropdownOpen}
+              aria-labelledby="setting-function-label setting-function-select"
+              onClick={() => setIsFunctionDropdownOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between rounded-2xl border border-neutral-200/90 bg-white py-3.5 pl-4 pr-4 text-[16px] font-semibold text-neutral-900 shadow-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer text-left"
             >
-              <option value="lock-screen">Lock Screen</option>
-              <option value="note">Notes</option>
-              <option value="calculator">Calculator</option>
-              <option value="search">Search</option>
-              <option value="photos">Photos</option>
-              <option value="main-page">Main Page</option>
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-neutral-500">
-              <ChevronDown className="h-5 w-5 stroke-[2.2]" />
-            </div>
+              <span>{tabs.find((t) => t.id === activeTab)?.label ?? 'Main Page'}</span>
+              <div
+                className={`text-neutral-500 transition-transform duration-200 ${
+                  isFunctionDropdownOpen ? 'rotate-180' : ''
+                }`}
+              >
+                <ChevronDown className="h-5 w-5 stroke-[2.2]" />
+              </div>
+            </button>
+
+            {isFunctionDropdownOpen && (
+              <div
+                role="listbox"
+                aria-labelledby="setting-function-label"
+                className="absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden rounded-2xl border border-neutral-200/90 bg-white p-1.5 shadow-xl transition-all"
+              >
+                {tabs.map((tab) => {
+                  const isSelected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        setIsFunctionDropdownOpen(false);
+                      }}
+                      className={`flex w-full items-center px-3.5 py-3 rounded-xl text-[16px] transition-colors cursor-pointer text-left ${
+                        isSelected
+                          ? 'font-bold text-neutral-950 bg-neutral-100/90'
+                          : 'font-normal text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900'
+                      }`}
+                    >
+                      <span className="flex-1">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
