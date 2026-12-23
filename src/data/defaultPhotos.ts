@@ -69,7 +69,6 @@ const DREAM_DESTINATIONS_FILES: string[] = [
   'IMG_3102.JPG',
   'IMG_3104.JPG',
   'IMG_3106.JPG',
-  'IMG_3108.JPG',
   'IMG_3111.JPG',
   'IMG_3118.JPG',
   'IMG_3120.JPG',
@@ -126,9 +125,93 @@ export const DREAM_DESTINATIONS_FOLDER: PhotoFolder = {
   id: 'folder-dream-destinations',
   name: 'Dream Destinations',
   photos: DREAM_DESTINATIONS_PHOTOS,
-  forcedPhoto: null,
+  forcedPhoto:
+    DREAM_DESTINATIONS_PHOTOS.find((p) => p.url.endsWith('/File_035.png')) ??
+    null,
+};
+
+const GROCERY_SHOPPING_FILES: string[] = [
+  'File_003.png',
+  'File_008.png',
+  'File_009.png',
+  'File_010.png',
+  'File_017.png',
+  'File_018.png',
+  'File_022.png',
+  'File_024.png',
+  'File_025.png',
+  'File_027.png',
+  'File_033.png',
+  'IMG_3184.jpeg',
+  'IMG_3185.JPG',
+  'IMG_3186.jpeg',
+  'IMG_3188.JPG',
+  'IMG_3190.JPG',
+  'IMG_3196.JPG',
+  'IMG_3197.JPG',
+  'IMG_3199.jpeg',
+  'IMG_3200.JPG',
+  'IMG_3202.JPG',
+  'IMG_3203.jpeg',
+  'IMG_3204.jpeg',
+  'IMG_3209.jpeg',
+  'IMG_3210.JPG',
+  'IMG_3212.JPG',
+  'IMG_3214.jpeg',
+  'IMG_3218.JPG',
+  'IMG_3220.PNG',
+  'IMG_3222.PNG',
+  'IMG_3223.JPG',
+  'IMG_3224.jpeg',
+  'IMG_3225.JPG',
+  'IMG_3226.JPG',
+  'IMG_3228.JPG',
+  'IMG_3229.JPG',
+  'IMG_3230.JPG',
+  'IMG_3231.JPG',
+  'IMG_3232.JPG',
+  'IMG_3233.JPG',
+  'IMG_3235.JPG',
+  'IMG_3236.jpeg',
+  'IMG_3237.jpeg',
+];
+
+const GROCERY_BASE_TIMESTAMP = 1766473200000; // 23 Dec 2025
+
+export const GROCERY_SHOPPING_PHOTOS: PhotoItem[] = GROCERY_SHOPPING_FILES.map(
+  (filename, index) => {
+    const createdAt = GROCERY_BASE_TIMESTAMP + index * 3600000;
+    const d = new Date(createdAt);
+    const label = filename.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+    return {
+      id: `grocery-shop-${index + 1}-${filename.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      url: `${import.meta.env.BASE_URL}assets/grocery-shopping/${encodeURIComponent(filename)}`,
+      dateText: d.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+      timeText: d.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }),
+      createdAt,
+      label,
+    };
+  },
+);
+
+export const GROCERY_SHOPPING_FOLDER: PhotoFolder = {
+  id: 'folder-grocery-shopping',
+  name: 'Grocery Shopping',
+  photos: GROCERY_SHOPPING_PHOTOS,
+  forcedPhoto:
+    GROCERY_SHOPPING_PHOTOS.find((p) => p.url.endsWith('/File_003.png')) ??
+    null,
 };
 
 export const DEFAULT_PHOTO_FOLDERS: PhotoFolder[] = [
   DREAM_DESTINATIONS_FOLDER,
+  GROCERY_SHOPPING_FOLDER,
 ];

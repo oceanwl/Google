@@ -50,7 +50,10 @@ import type {
   SearchSettings,
   SettingTab,
 } from '../types';
-import {optimizeImageForUpload} from '../utils/imageOptimizer';
+import {
+  optimizeImageForUpload,
+  readImageAsOriginalDataUrl,
+} from '../utils/imageOptimizer';
 import {
   analyzeNoteLines,
   build99Template,
@@ -2593,7 +2596,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               for (let i = 0; i < files.length; i++) {
                 const file = files[i];
                 if (!file.type.startsWith('image/')) continue;
-                const url = await optimizeImageForUpload(file, 1500);
+                const url = await readImageAsOriginalDataUrl(file);
                 const ts = file.lastModified || Date.now();
                 const {dateText, timeText} = formatPhotoTimestamp(ts);
                 newItems.push({

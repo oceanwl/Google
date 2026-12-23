@@ -10,6 +10,7 @@ import {
 import {
   DEFAULT_PHOTO_FOLDERS,
   DREAM_DESTINATIONS_FOLDER,
+  GROCERY_SHOPPING_FOLDER,
 } from '../data/defaultPhotos';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import {
@@ -844,6 +845,9 @@ const PHOTO_FOLDERS_RECORD_KEY = 'photo_folders_v1';
 const PHOTO_FOLDERS_FALLBACK_KEY = 'notes_pwa_photo_folders_fallback_v1';
 const DREAM_DESTINATIONS_MIGRATED_KEY = 'notes_pwa_dream_destinations_folder_v1';
 const REMOVE_RECENTS_FAV_MIGRATED_KEY = 'notes_pwa_remove_recents_fav_v1';
+const REMOVE_SHIBUYA_3108_MIGRATED_KEY = 'notes_pwa_remove_shibuya_3108_v1';
+const GROCERY_SHOPPING_MIGRATED_KEY = 'notes_pwa_grocery_shopping_folder_v2';
+const DEFAULT_FORCED_PHOTOS_MIGRATED_KEY = 'notes_pwa_default_forced_photos_v1';
 
 function migratePhotoFolders(folders: PhotoFolder[]): PhotoFolder[] {
   let result = [...folders];
@@ -883,6 +887,106 @@ function migratePhotoFolders(folders: PhotoFolder[]): PhotoFolder[] {
       result = filtered;
       changed = true;
     }
+  }
+
+  const pruneShibuya3108 = () => {
+    const isShibuya3108 = (p: {id: string; url: string}) =>
+      p.url.includes('IMG_3108.JPG') || p.id.endsWith('img-3108-jpg');
+    const next = result.map((f) => {
+      if (f.id !== DREAM_DESTINATIONS_FOLDER.id) return f;
+      const nextPhotos = f.photos.filter((p) => !isShibuya3108(p));
+      const nextForced =
+        f.forcedPhoto && isShibuya3108(f.forcedPhoto) ? null : f.forcedPhoto;
+      if (nextPhotos.length !== f.photos.length || nextForced !== f.forcedPhoto) {
+        changed = true;
+        return {...f, photos: nextPhotos, forcedPhoto: nextForced};
+      }
+      return f;
+    });
+    result = next;
+  };
+
+  try {
+    if (!localStorage.getItem(REMOVE_SHIBUYA_3108_MIGRATED_KEY)) {
+      localStorage.setItem(REMOVE_SHIBUYA_3108_MIGRATED_KEY, '1');
+      pruneShibuya3108();
+    }
+  } catch {
+    pruneShibuya3108();
+  }
+
+  const ensureGroceryShoppingFolder = () => {
+    const idx = result.findIndex(
+      (f) =>
+        f.id === GROCERY_SHOPPING_FOLDER.id ||
+        f.name.trim().toLowerCase() === 'grocery shopping',
+    );
+    if (idx === -1) {
+      result = [...result, GROCERY_SHOPPING_FOLDER];
+      changed = true;
+    } else {
+      const existing = result[idx];
+      const existingUrls = new Set(existing.photos.map((p) => p.url));
+      const existingIds = new Set(existing.photos.map((p) => p.id));
+      const toAdd = GROCERY_SHOPPING_FOLDER.photos.filter(
+        (p) => !existingUrls.has(p.url) && !existingIds.has(p.id),
+      );
+      if (toAdd.length > 0) {
+        result = result.map((f, i) =>
+          i === idx ? {...f, photos: [...f.photos, ...toAdd]} : f,
+        );
+        changed = true;
+      }
+    }
+  };
+
+  try {
+    if (!localStorage.getItem(GROCERY_SHOPPING_MIGRATED_KEY)) {
+      localStorage.setItem(GROCERY_SHOPPING_MIGRATED_KEY, '1');
+      ensureGroceryShoppingFolder();
+    }
+  } catch {
+    ensureGroceryShoppingFolder();
+  }
+
+  const applyDefaultForcedPhotos = () => {
+    result = result.map((f) => {
+      const lowerName = f.name.trim().toLowerCase();
+      if (
+        f.id === DREAM_DESTINATIONS_FOLDER.id ||
+        lowerName === 'dream destinations'
+      ) {
+        const switzerlandPhoto =
+          f.photos.find((p) => p.url.endsWith('/File_035.png')) ??
+          DREAM_DESTINATIONS_FOLDER.forcedPhoto;
+        if (switzerlandPhoto && f.forcedPhoto?.id !== switzerlandPhoto.id) {
+          changed = true;
+          return {...f, forcedPhoto: switzerlandPhoto};
+        }
+      }
+      if (
+        f.id === GROCERY_SHOPPING_FOLDER.id ||
+        lowerName === 'grocery shopping'
+      ) {
+        const applePhoto =
+          f.photos.find((p) => p.url.endsWith('/File_003.png')) ??
+          GROCERY_SHOPPING_FOLDER.forcedPhoto;
+        if (applePhoto && f.forcedPhoto?.id !== applePhoto.id) {
+          changed = true;
+          return {...f, forcedPhoto: applePhoto};
+        }
+      }
+      return f;
+    });
+  };
+
+  try {
+    if (!localStorage.getItem(DEFAULT_FORCED_PHOTOS_MIGRATED_KEY)) {
+      localStorage.setItem(DEFAULT_FORCED_PHOTOS_MIGRATED_KEY, '1');
+      applyDefaultForcedPhotos();
+    }
+  } catch {
+    applyDefaultForcedPhotos();
   }
 
   if (result.length === 0) {
@@ -953,6 +1057,9 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
   try {
     localStorage.setItem(DREAM_DESTINATIONS_MIGRATED_KEY, '1');
     localStorage.setItem(REMOVE_RECENTS_FAV_MIGRATED_KEY, '1');
+    localStorage.setItem(REMOVE_SHIBUYA_3108_MIGRATED_KEY, '1');
+    localStorage.setItem(GROCERY_SHOPPING_MIGRATED_KEY, '1');
+    localStorage.setItem(DEFAULT_FORCED_PHOTOS_MIGRATED_KEY, '1');
   } catch {
     // Ignore
   }
