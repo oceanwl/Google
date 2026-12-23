@@ -50,8 +50,12 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
     [folders, activeFolderId],
   );
 
-  const photos = activeFolder?.photos ?? [];
   const forcedPhoto = activeFolder?.forcedPhoto ?? null;
+  const photos = useMemo(() => {
+    const rawPhotos = activeFolder?.photos ?? [];
+    if (!forcedPhoto) return rawPhotos;
+    return rawPhotos.filter((p) => p.id !== forcedPhoto.id);
+  }, [activeFolder?.photos, forcedPhoto]);
 
   const [showFolderMenu, setShowFolderMenu] = useState(false);
   const [showInfoSheet, setShowInfoSheet] = useState(false);
@@ -850,7 +854,11 @@ export const PhotosView: React.FC<PhotosViewProps> = ({
                               : 'font-normal text-neutral-400'
                           }`}
                         >
-                          {folder.photos.length}
+                          {folder.forcedPhoto
+                            ? folder.photos.filter(
+                                (p) => p.id !== folder.forcedPhoto?.id,
+                              ).length
+                            : folder.photos.length}
                         </span>
                       </button>
                     );
