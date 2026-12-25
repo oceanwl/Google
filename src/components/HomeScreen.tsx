@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
 import {HOME_HOTSPOTS, type HomeHotspot} from '../data/hotspots';
 import type {HotspotCalibration} from '../types';
+import {CalendarIconOverlay} from './CalendarIconOverlay';
 
 interface HomeScreenProps {
   screenshotUrl: string;
@@ -33,7 +34,8 @@ export function applyCalibration(
     hotspot.action.type === 'badge-first-2' ||
     hotspot.action.type === 'badge-last-2' ||
     hotspot.action.type === 'badge-static';
-  const padding = isBadge ? 0 : (calibration.hitboxPadding ?? 0);
+  const isOverlayOnly = isBadge || hotspot.action.type === 'calendar';
+  const padding = isOverlayOnly ? 0 : (calibration.hitboxPadding ?? 0);
 
   // Base center with individual offset applied first
   const cx = hotspot.leftPct + hotspot.widthPct / 2 + indOffsetX;
@@ -153,6 +155,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       case 'badge-first-2':
       case 'badge-last-2':
       case 'badge-static':
+      case 'calendar':
         break;
     }
   };
@@ -162,7 +165,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     (h) =>
       h.action.type !== 'badge-first-2' &&
       h.action.type !== 'badge-last-2' &&
-      h.action.type !== 'badge-static',
+      h.action.type !== 'badge-static' &&
+      h.action.type !== 'calendar',
   );
   const badgeHotspots = hotspots.filter(
     (h) =>
@@ -170,6 +174,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       h.action.type === 'badge-last-2' ||
       h.action.type === 'badge-static',
   );
+  const calendarHotspots = hotspots.filter((h) => h.action.type === 'calendar');
 
 
   return (
@@ -191,6 +196,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           alt="Home Screen"
           referrerPolicy="no-referrer"
           draggable={false}
+          decoding="sync"
+          fetchPriority="high"
           onError={() => {
             if (imgSrc !== DEFAULT_SCREENSHOT_PATH) {
               setImgSrc(DEFAULT_SCREENSHOT_PATH);
@@ -237,6 +244,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         );
       })}
+
+      {/* Live iOS-style Calendar icon overlay mapped to top-left Calendar app */}
+      {!imgFailed &&
+        calendarHotspots.map((hotspot) => {
+          const style = applyCalibration(hotspot, calibration);
+          return (
+            <div
+              key={hotspot.id}
+              style={style}
+              className="pointer-events-none absolute z-10 select-none"
+            >
+              <CalendarIconOverlay />
+            </div>
+          );
+        })}
 
       {/* iOS-style app notification bubbles: 1st/last 2 passcode digits + static "4" */}
       {!imgFailed &&

@@ -1,6 +1,6 @@
 import type {NoteItem} from '../types';
 
-export const DEFAULT_SCREENSHOT_PATH = `${import.meta.env.BASE_URL}assets/aistudio/IMG_3079_5446c125.PNG`;
+export const DEFAULT_SCREENSHOT_PATH = `${import.meta.env.BASE_URL}assets/aistudio/Screenshot_2026-12-25_at_9.45.46_AM_deb10cc4.png`;
 export const DEFAULT_LOCKSCREEN_WALLPAPER_PATH = `${import.meta.env.BASE_URL}assets/aistudio/IMG_2991_9138ec36.JPG`;
 
 const now = Date.now();

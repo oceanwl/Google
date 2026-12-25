@@ -9,7 +9,8 @@ export type HotspotAction =
   | {type: 'digit'; digit: string}
   | {type: 'badge-first-2'}
   | {type: 'badge-last-2'}
-  | {type: 'badge-static'; text: string};
+  | {type: 'badge-static'; text: string}
+  | {type: 'calendar'};
 
 export interface HomeHotspot {
   id: string;
@@ -22,9 +23,11 @@ export interface HomeHotspot {
 }
 
 /**
- * Pixel-calibrated against Screenshot_2026-12-14_at_10.07.16_AM_b2a8678f.png (1206x2622):
- * - 4x4 app grid: 192x192px icons (15.92% x 7.32%)
- * - Setting (HiHello QR widget): 493x493px at x=635, y=270 (52.65%, 10.30%, 40.88%, 18.80%)
+ * Pixel-calibrated against Screenshot_2026-12-25_at_9.45.46_AM_deb10cc4.png (1206x2622):
+ * - 4x4+ app grid: 192x192px icons (15.92% x 7.32%)
+ * - Calendar (Live Date overlay, top-left): 192x192px at x=91, y=270 (7.55%, 10.30%, 15.92%, 7.32%)
+ * - Setting (Settings app, Row 6 Col 2, double-tap): 192x192px at x=368, y=1775 (30.51%, 67.70%, 15.92%, 7.32%)
+ * - AC (Music app, Row 6 Col 4): 192x192px at x=924, y=1775 (76.62%, 67.70%, 15.92%, 7.32%)
  * - Lock Screen (Dock bottom-right): 192x192px at x=904, y=2320 (74.96%, 88.48%, 15.92%, 7.32%)
  * - Notification bubbles:
  *   - 1st bubble (1st 2 digits) on Mail dock top-right
@@ -34,13 +37,13 @@ export interface HomeHotspot {
  */
 export const HOME_HOTSPOTS: HomeHotspot[] = [
   {
-    id: 'qr-admin',
-    label: 'HiHello QR Code (Admin)',
-    leftPct: 52.65,
+    id: 'calendar',
+    label: 'Calendar (Live Date)',
+    leftPct: 7.55,
     topPct: 10.3,
-    widthPct: 40.88,
-    heightPct: 18.8,
-    action: {type: 'admin'},
+    widthPct: 15.92,
+    heightPct: 7.32,
+    action: {type: 'calendar'},
   },
   {
     id: 'photos',
@@ -160,6 +163,15 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     action: {type: 'user'},
   },
   {
+    id: 'settings',
+    label: 'Settings (Admin - Double Tap)',
+    leftPct: 30.51,
+    topPct: 67.7,
+    widthPct: 15.92,
+    heightPct: 7.32,
+    action: {type: 'admin'},
+  },
+  {
     id: 'instagram',
     label: 'Instagram (0)',
     leftPct: 53.65,
@@ -169,8 +181,8 @@ export const HOME_HOTSPOTS: HomeHotspot[] = [
     action: {type: 'digit', digit: '0'},
   },
   {
-    id: 'settings',
-    label: 'Settings (AC)',
+    id: 'music',
+    label: 'Music (AC)',
     leftPct: 76.62,
     topPct: 67.7,
     widthPct: 15.92,

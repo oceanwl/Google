@@ -100,6 +100,8 @@ const BADGE_POS_MIGRATED_KEY = 'notes_pwa_badge_pos_v6';
 const CALENDAR_CLOCK_KEY = 'notes_pwa_calendar_clock_v1';
 const AC_CLEARS_LOCK_BADGES_KEY = 'notes_pwa_ac_clears_lock_badges_v1';
 const ACTIVE_PHOTO_FOLDER_KEY = 'notes_pwa_active_photo_folder_v1';
+const HOTSPOTS_SETTINGS_MUSIC_V8_KEY = 'notes_pwa_hotspots_settings_music_v8';
+const CALIBRATION_SETTINGS_MUSIC_V8_KEY = 'notes_pwa_cal_settings_music_v8';
 
 export function loadAcClearsLockBadges(): boolean {
   try {
@@ -137,7 +139,10 @@ export const DEFAULT_CALIBRATION: HotspotCalibration = {
 export function loadHotspots(): HomeHotspot[] {
   try {
     const raw = localStorage.getItem(HOTSPOTS_KEY);
-    if (!raw) return HOME_HOTSPOTS;
+    if (!raw) {
+      localStorage.setItem(HOTSPOTS_SETTINGS_MUSIC_V8_KEY, '1');
+      return HOME_HOTSPOTS;
+    }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
       let changed = false;
@@ -183,33 +188,28 @@ export function loadHotspots(): HomeHotspot[] {
 
       // Ensure Photos app hotspot is mapped to {type: 'photos'} at Row 3 Col 1
       // and Reddit is mapped to {type: 'digit', digit: '3'} at Row 3 Col 4
-      // and Music is unmapped from photos
       const photosHotspot = result.find((h) => h.id === 'photos');
-      const musicHotspot = result.find((h) => h.id === 'music');
       const hasReddit = result.some((h) => h.id === 'reddit');
       if (
         !photosHotspot ||
         photosHotspot.action.type !== 'photos' ||
         photosHotspot.leftPct > 10 ||
-        (musicHotspot && musicHotspot.action.type === 'photos') ||
         !hasReddit
       ) {
-        result = result
-          .filter((h) => h.id !== 'music')
-          .map((h) => {
-            if (h.id === 'photos') {
-              return {
-                ...h,
-                label: 'Photos (Photos Mode)',
-                leftPct: 7.55,
-                topPct: 33.26,
-                widthPct: 15.92,
-                heightPct: 7.32,
-                action: {type: 'photos' as const},
-              };
-            }
-            return h;
-          });
+        result = result.map((h) => {
+          if (h.id === 'photos') {
+            return {
+              ...h,
+              label: 'Photos (Photos Mode)',
+              leftPct: 7.55,
+              topPct: 33.26,
+              widthPct: 15.92,
+              heightPct: 7.32,
+              action: {type: 'photos' as const},
+            };
+          }
+          return h;
+        });
         if (!result.some((h) => h.id === 'photos')) {
           result.push({
             id: 'photos',
@@ -231,6 +231,58 @@ export function loadHotspots(): HomeHotspot[] {
             heightPct: 7.32,
             action: {type: 'digit', digit: '3'},
           });
+        }
+        changed = true;
+      }
+
+      // One-time v8 migration: remove HiHello QR admin, map Settings (double-tap) to admin,
+      // map Music to AC clear, and add live Calendar overlay box at top-left
+      if (!localStorage.getItem(HOTSPOTS_SETTINGS_MUSIC_V8_KEY)) {
+        localStorage.setItem(HOTSPOTS_SETTINGS_MUSIC_V8_KEY, '1');
+        result = result.filter((h) => h.id !== 'qr-admin');
+
+        const settingsDef: HomeHotspot = {
+          id: 'settings',
+          label: 'Settings (Admin - Double Tap)',
+          leftPct: 30.51,
+          topPct: 67.7,
+          widthPct: 15.92,
+          heightPct: 7.32,
+          action: {type: 'admin'},
+        };
+        const musicDef: HomeHotspot = {
+          id: 'music',
+          label: 'Music (AC)',
+          leftPct: 76.62,
+          topPct: 67.7,
+          widthPct: 15.92,
+          heightPct: 7.32,
+          action: {type: 'clear'},
+        };
+        const calendarDef: HomeHotspot = {
+          id: 'calendar',
+          label: 'Calendar (Live Date)',
+          leftPct: 7.55,
+          topPct: 10.3,
+          widthPct: 15.92,
+          heightPct: 7.32,
+          action: {type: 'calendar'},
+        };
+
+        if (result.some((h) => h.id === 'settings')) {
+          result = result.map((h) => (h.id === 'settings' ? settingsDef : h));
+        } else {
+          result = [...result, settingsDef];
+        }
+        if (result.some((h) => h.id === 'music')) {
+          result = result.map((h) => (h.id === 'music' ? musicDef : h));
+        } else {
+          result = [...result, musicDef];
+        }
+        if (result.some((h) => h.id === 'calendar')) {
+          result = result.map((h) => (h.id === 'calendar' ? calendarDef : h));
+        } else {
+          result = [calendarDef, ...result];
         }
         changed = true;
       }
@@ -659,6 +711,14 @@ export function loadCalibration(): HotspotCalibration {
       delete individual['notif-bubble-5'];
       migratedBadges = true;
     }
+    if (!localStorage.getItem(CALIBRATION_SETTINGS_MUSIC_V8_KEY)) {
+      localStorage.setItem(CALIBRATION_SETTINGS_MUSIC_V8_KEY, '1');
+      delete individual['qr-admin'];
+      delete individual['settings'];
+      delete individual['music'];
+      delete individual['calendar'];
+      migratedBadges = true;
+    }
     const result: HotspotCalibration = {
       offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
       offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
@@ -762,7 +822,8 @@ export async function loadHomeScreenshot(): Promise<string> {
         result.includes('Screenshot_2026-12-14') ||
         result.includes('b2a8678f') ||
         result.includes('image_a13fee7b') ||
-        result.includes('Image__1__61cd07af')
+        result.includes('Image__1__61cd07af') ||
+        result.includes('IMG_3079_5446c125')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }
@@ -784,7 +845,8 @@ export async function loadHomeScreenshot(): Promise<string> {
         fallback.includes('Screenshot_2026-12-14') ||
         fallback.includes('b2a8678f') ||
         fallback.includes('image_a13fee7b') ||
-        fallback.includes('Image__1__61cd07af')
+        fallback.includes('Image__1__61cd07af') ||
+        fallback.includes('IMG_3079_5446c125')
       ) {
         return DEFAULT_SCREENSHOT_PATH;
       }

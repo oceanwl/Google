@@ -74,6 +74,7 @@ import {
   DEFAULT_NOTIFICATION_RELAY_SETTINGS,
   DEFAULT_SEARCH_SETTINGS,
 } from '../utils/storage';
+import {CalendarIconOverlay} from './CalendarIconOverlay';
 import {applyCalibration} from './HomeScreen';
 import {PWAInstallButton} from './PWAInstallButton';
 
@@ -132,6 +133,7 @@ function formatActionShort(action: HotspotAction): string {
   if (action.type === 'lock-screen') return 'Lock';
   if (action.type === 'search') return 'Search';
   if (action.type === 'photos') return 'Photos';
+  if (action.type === 'calendar') return 'Calendar';
   if (action.type === 'badge-first-2') return '1st 2';
   if (action.type === 'badge-last-2') return 'Last 2';
   if (action.type === 'badge-static') return action.text;
@@ -157,6 +159,7 @@ function parseActionValue(val: string): HotspotAction {
   if (val === 'lock-screen') return {type: 'lock-screen'};
   if (val === 'search') return {type: 'search'};
   if (val === 'photos') return {type: 'photos'};
+  if (val === 'calendar') return {type: 'calendar'};
   if (val === 'badge-first-2') return {type: 'badge-first-2'};
   if (val === 'badge-last-2') return {type: 'badge-last-2'};
   return {type: 'clear'};
@@ -662,8 +665,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
 
     setIsSavingImage(true);
     try {
-      const optimized = await optimizeImageForUpload(file);
-      await onUploadScreenshot(optimized);
+      const originalDataUrl = await readImageAsOriginalDataUrl(file);
+      await onUploadScreenshot(originalDataUrl);
       setUploadSuccessMsg('Main screen picture updated! It now covers the whole screen.');
       setTimeout(() => setUploadSuccessMsg(null), 4000);
     } catch (err) {
@@ -1043,6 +1046,25 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                         hotspot.action.type === 'badge-last-2' ||
                         hotspot.action.type === 'badge-static';
 
+                      if (hotspot.action.type === 'calendar') {
+                        return (
+                          <button
+                            key={hotspot.id}
+                            type="button"
+                            onClick={() => setSelectedZoneId(hotspot.id)}
+                            title={`Select ${hotspot.label}`}
+                            style={style}
+                            className={`absolute overflow-hidden rounded-[22%] transition ${
+                              isSelected
+                                ? 'z-30 ring-2 ring-emerald-400 shadow-lg'
+                                : `z-20 ring-1 ring-sky-400/80 ${isDimmed ? 'opacity-40' : ''}`
+                            }`}
+                          >
+                            <CalendarIconOverlay className="pointer-events-none" />
+                          </button>
+                        );
+                      }
+
                       if (isBadge) {
                         const hasCode = /^\d{4}$/.test(
                           lockScreenSettings.recordedCode || '',
@@ -1411,6 +1433,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                       <option value="lock-screen">Lock Screen (User)</option>
                       <option value="search">Search / Safari (User)</option>
                       <option value="photos">Photos (User)</option>
+                      <option value="calendar">Calendar (Live Date)</option>
                       <option value="admin">Setting</option>
                       <option value="clear">Clear (AC)</option>
                       <option value="badge-first-2">Notif Bubble 1 (1st 2)</option>
@@ -1513,7 +1536,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                     Clear Lock Screen Notifications on AC
                   </h2>
                   <p className="mt-0.5 text-xs text-neutral-500">
-                    When the Settings (AC) button is pressed on the Main Screen, clear the 2 notification bubbles displaying the lock screen results.
+                    When the Music (AC) button is pressed on the Main Screen, clear the 2 notification bubbles displaying the lock screen results.
                   </p>
                 </div>
                 <label className="relative inline-flex cursor-pointer items-center shrink-0">
@@ -1807,7 +1830,7 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                 )}
               </div>
               <p className="mt-1 text-sm text-neutral-600">
-                Tap 2 digit apps in sequence, then tap Notes to enter User Mode. Tap any zone below to rename or adjust it.
+                Tap 2 digit apps in sequence, then tap Notes to enter User Mode. Double-tap Settings to open Setting, or tap Music for AC. Tap any zone below to rename or adjust it.
               </p>
               <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
                 {hotspots.map((h) => (
