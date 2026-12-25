@@ -28,6 +28,7 @@ import {extractFirstFourDigitDdMm} from '../utils/dateFormatDetector';
 import {
   dispatchSilentNotification,
   getNotificationPermissionState,
+  getTelegramServerStatus,
   requestNotificationPermission,
 } from '../utils/notifications';
 import {buildImageSearchUrl} from '../utils/storage';
@@ -381,23 +382,56 @@ export const SearchView: React.FC<SearchViewProps> = ({
     return () => window.clearTimeout(id);
   }, [statusToast]);
 
+  useEffect(() => {
+    void getTelegramServerStatus();
+  }, []);
+
   const showSafariBar =
     settings.safariBarMode === 'always' ||
     (settings.safariBarMode === 'auto' && isInstalled);
 
-  const performSearch = async (rawTerm: string) => {
+  const openExternalGoogleUrl = (
+    targetUrl: string,
+    isUserGesture: boolean,
+  ) => {
+    const inIframe = window.self !== window.top;
+    if (inIframe) {
+      setPendingIframeRedirect(targetUrl);
+      setStatusToast('Notification dispatched — tap Open Google below.');
+      return;
+    }
+
+    if (isUserGesture) {
+      // Open directly in a clean context (SFSafariViewController / Custom Tab / new tab)
+      // so the hosting domain never flashes in the transition bar while Google loads.
+      const link = document.createElement('a');
+      link.href = targetUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.referrerPolicy = 'no-referrer';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
+    onExternalSearchNavigate?.();
+    window.location.replace(targetUrl);
+  };
+
+  const performSearch = (rawTerm: string, isUserGesture = true) => {
     const clean = rawTerm.trim();
     if (!clean) {
       inputRef.current?.focus();
       return;
     }
 
-    // Dismiss soft keyboard cleanly so the viewport settles before opening results
+    // Dismiss soft keyboard cleanly
     inputRef.current?.blur();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    const blurStartedAt = Date.now();
     resetSearchViewport(true);
 
     const targetUrl = buildImageSearchUrl(clean, settings, activeTab === 'all');
@@ -407,7 +441,18 @@ export const SearchView: React.FC<SearchViewProps> = ({
       onDetectDdMm?.(detectedDate);
     }
 
-    const {notified, relayed} = await dispatchSilentNotification({
+    onAddLog({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      query: clean,
+      timestamp: Date.now(),
+      notified:
+        permission === 'granted' &&
+        (notificationRelaySettings?.silentNotificationEnabled ?? true),
+      relayed: Boolean(notificationRelaySettings?.telegramRelayEnabled),
+    });
+
+    // Fire notifications with keepalive without delaying navigation
+    void dispatchSilentNotification({
       title: 'Google Images',
       body: clean,
       tag: 'google-images-search-term',
@@ -415,44 +460,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
       override: notificationRelaySettings,
     });
 
-    onAddLog({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      query: clean,
-      timestamp: Date.now(),
-      notified,
-      relayed,
-    });
-
-    while (Date.now() - blurStartedAt < 400) {
-      const elapsed = Date.now() - blurStartedAt;
-      const vv = window.visualViewport;
-      const keyboardSettled =
-        !vv ||
-        (Math.abs(vv.offsetTop) < 1 &&
-          Math.abs(vv.pageTop) < 1 &&
-          vv.height >= window.innerHeight - 20);
-      if (elapsed >= 220 && keyboardSettled) {
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-
-    resetSearchViewport(true);
     setHasSearched(true);
-
-    const inIframe = window.self !== window.top;
-    if (inIframe) {
-      setPendingIframeRedirect(targetUrl);
-      setStatusToast('Notification dispatched — tap Open Google below.');
-    } else {
-      onExternalSearchNavigate?.();
-      window.location.assign(targetUrl);
-    }
+    openExternalGoogleUrl(targetUrl, isUserGesture);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void performSearch(query);
+    performSearch(query, true);
   };
 
   const handleVoiceSearch = () => {
@@ -480,7 +494,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         setIsListening(false);
         if (transcript) {
           setQuery(transcript);
-          void performSearch(transcript);
+          performSearch(transcript, false);
         }
       };
       recognition.onerror = () => {
@@ -498,26 +512,23 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   const handleLensClick = () => {
     if (query.trim()) {
-      void performSearch(query);
+      performSearch(query, true);
     } else {
       const lensUrl = 'https://lens.google.com/';
       setHasSearched(true);
-      if (window.self !== window.top) {
-        setPendingIframeRedirect(lensUrl);
-        setStatusToast('Tap Open Google below for Google Lens.');
-      } else {
-        onExternalSearchNavigate?.();
-        window.location.assign(lensUrl);
-      }
+      openExternalGoogleUrl(lensUrl, true);
     }
   };
 
   const handleShare = async () => {
     if (navigator.share) {
       try {
+        const shareUrl = query.trim()
+          ? buildImageSearchUrl(query.trim(), settings, activeTab === 'all')
+          : 'https://www.google.com/';
         await navigator.share({
           title: 'Google Images',
-          url: window.location.href,
+          url: shareUrl,
         });
       } catch {
         // User cancelled share
