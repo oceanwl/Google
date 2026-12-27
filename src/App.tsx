@@ -18,6 +18,7 @@ import type {
   LockScreenSettings,
   NoteItem,
   NotificationRelaySettings,
+  NumberedListEntry,
   PhotoFolder,
   ResolvedNoteView,
   SearchLogItem,
@@ -275,14 +276,20 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let photoTimer: number | undefined;
     loadHomeScreenshot().then((url) => {
       if (active) setScreenshotUrl(url);
-    });
-    loadPhotoFolders().then((folders) => {
-      if (active) setPhotoFolders(folders);
+      // Defer heavy IndexedDB photo folder loading until after main background loads
+      photoTimer = window.setTimeout(() => {
+        if (!active) return;
+        loadPhotoFolders().then((folders) => {
+          if (active) setPhotoFolders(folders);
+        });
+      }, 120);
     });
     return () => {
       active = false;
+      if (photoTimer !== undefined) window.clearTimeout(photoTimer);
     };
   }, []);
 
@@ -618,15 +625,59 @@ export default function App() {
     return id;
   };
 
-  const handleUpdateNote = (updated: NoteItem) => {
+  const handleUpdateNote = (
+    updated: NoteItem,
+    updatedEntries?: NumberedListEntry[],
+  ) => {
     const next = notes.map((n) => (n.id === updated.id ? updated : n));
     persistNotes(next);
     setUserResolvedNotes((prev) =>
-      prev.map((item) =>
-        item.note.id === updated.id
-          ? resolveNoteForUserMode(updated, activeSecretNumber)
-          : item,
-      ),
+      prev.map((item) => {
+        if (item.note.id !== updated.id) return item;
+        if (updatedEntries) {
+          return {
+            note: updated,
+            isSpecial99List: true,
+            entries: updatedEntries,
+          };
+        }
+        if (item.isSpecial99List && updated.content === item.note.content) {
+          return {
+            ...item,
+            note: updated,
+          };
+        }
+        return resolveNoteForUserMode(updated, activeSecretNumber);
+      }),
+    );
+  };
+
+  // User Mode edits are temporary only; never overwrite permanently saved notes
+  const handleUpdateUserNote = (
+    updated: NoteItem,
+    updatedEntries?: NumberedListEntry[],
+  ) => {
+    setUserResolvedNotes((prev) =>
+      prev.map((item) => {
+        if (item.note.id !== updated.id) return item;
+        if (updatedEntries) {
+          return {
+            note: updated,
+            isSpecial99List: true,
+            entries: updatedEntries,
+          };
+        }
+        if (item.isSpecial99List && updated.content === item.note.content) {
+          return {
+            ...item,
+            note: updated,
+          };
+        }
+        return {
+          ...item,
+          note: updated,
+        };
+      }),
     );
   };
 
@@ -768,7 +819,7 @@ export default function App() {
           isExiting={exitingMode === 'user'}
           skipEnterAnimation={skipEnterForApp}
           onBackToHome={() => transitionToMode('home')}
-          onUpdateNote={handleUpdateNote}
+          onUpdateNote={handleUpdateUserNote}
           onCreateNormalNote={handleCreateNote}
         />
       )}

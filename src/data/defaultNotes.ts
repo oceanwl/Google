@@ -304,7 +304,6 @@ export const WEEKLY_GROCERIES_LIST_NOTE: NoteItem = {
 export const DEFAULT_NOTES: NoteItem[] = [
   VEHICLES_LIST_NOTE,
   ANIMALS_LIST_NOTE,
-  PHOTOS_LIST_NOTE,
   WEEKLY_GROCERIES_LIST_NOTE,
   {
     id: 'note-reading-list',

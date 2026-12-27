@@ -6,6 +6,12 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
+    <link
+      rel="preload"
+      as="image"
+      href="./assets/aistudio/Screenshot_2026-12-25_at_9.45.46_AM_deb10cc4.png"
+      fetchpriority="high"
+    />
     <title>Google</title>
     <meta
       name="description"
@@ -37,7 +43,16 @@
     />
   </head>
   <body class="bg-[#072462] text-neutral-900 antialiased selection:bg-amber-200 selection:text-neutral-900">
-    <div id="root"></div>
+    <div id="root">
+      <img
+        src="./assets/aistudio/Screenshot_2026-12-25_at_9.45.46_AM_deb10cc4.png"
+        alt=""
+        fetchpriority="high"
+        decoding="sync"
+        draggable="false"
+        style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;display:block;pointer-events:none;background-color:#072462;"
+      />
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

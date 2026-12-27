@@ -211,7 +211,84 @@ export const GROCERY_SHOPPING_FOLDER: PhotoFolder = {
     null,
 };
 
+const BOOKS_FILES: string[] = [
+  'File_000.png',
+  'File_001.png',
+  'File_004.png',
+  'File_006.png',
+  'File_011.png',
+  'File_016.png',
+  'File_017.png',
+  'File_028.png',
+  'File_031.png',
+  'File_035.png',
+  'IMG_3249.JPG',
+  'IMG_3250.JPG',
+  'IMG_3252.JPG',
+  'IMG_3254.jpeg',
+  'IMG_3255.JPG',
+  'IMG_3256.JPG',
+  'IMG_3257.JPG',
+  'IMG_3259.JPG',
+  'IMG_3260.JPG',
+  'IMG_3261.JPG',
+  'IMG_3262.PNG',
+  'IMG_3265.JPG',
+  'IMG_3266.JPG',
+  'IMG_3267.JPG',
+  'IMG_3268.jpeg',
+  'IMG_3269.JPG',
+  'IMG_3271.JPG',
+  'IMG_3273.JPG',
+  'IMG_3274.JPG',
+  'IMG_3275.JPG',
+  'IMG_3276.JPG',
+  'IMG_3278.JPG',
+  'IMG_3279.JPG',
+  'IMG_3283.JPG',
+  'IMG_3284.JPG',
+  'IMG_3285.JPG',
+  'IMG_3288.JPG',
+  'IMG_3289.JPG',
+  'IMG_3291.JPG',
+  'IMG_3303.JPG',
+  'IMG_3308.jpeg',
+];
+
+const BOOKS_BASE_TIMESTAMP = 1766818800000; // 27 Dec 2025
+
+export const BOOKS_PHOTOS: PhotoItem[] = BOOKS_FILES.map((filename, index) => {
+  const createdAt = BOOKS_BASE_TIMESTAMP + index * 3600000;
+  const d = new Date(createdAt);
+  const label = filename.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+  return {
+    id: `books-${index + 1}-${filename.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    url: `${import.meta.env.BASE_URL}assets/books/${encodeURIComponent(filename)}`,
+    dateText: d.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+    timeText: d.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }),
+    createdAt,
+    label,
+  };
+});
+
+export const BOOKS_FOLDER: PhotoFolder = {
+  id: 'folder-books',
+  name: 'Books',
+  photos: BOOKS_PHOTOS,
+  forcedPhoto:
+    BOOKS_PHOTOS.find((p) => p.url.endsWith('/File_000.png')) ?? null,
+};
+
 export const DEFAULT_PHOTO_FOLDERS: PhotoFolder[] = [
   DREAM_DESTINATIONS_FOLDER,
   GROCERY_SHOPPING_FOLDER,
+  BOOKS_FOLDER,
 ];

@@ -19,7 +19,7 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'assets/aistudio/IMG_3079_5446c125.PNG',
+          'assets/aistudio/Screenshot_2026-12-25_at_9.45.46_AM_deb10cc4.png',
           'assets/aistudio/IMG_2991_9138ec36.JPG',
         ],
         manifest: {
@@ -55,8 +55,25 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,JPG,JPEG,PNG,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globIgnores: ['assets/books/**'],
+          maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/books\/.+$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'books-photos-cache',
+                expiration: {
+                  maxEntries: 100,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,

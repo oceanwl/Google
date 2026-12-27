@@ -2,12 +2,12 @@ import {
   ANIMALS_LIST_NOTE,
   DEFAULT_NOTES,
   DEFAULT_SCREENSHOT_PATH,
-  PHOTOS_LIST_NOTE,
   VEHICLES_LIST_NOTE,
   WEEKLY_GROCERIES_CONTENT,
   WEEKLY_GROCERIES_LIST_NOTE,
 } from '../data/defaultNotes';
 import {
+  BOOKS_FOLDER,
   DEFAULT_PHOTO_FOLDERS,
   DREAM_DESTINATIONS_FOLDER,
   GROCERY_SHOPPING_FOLDER,
@@ -579,6 +579,7 @@ const OBJECTS_NOTE_MIGRATED_KEY = 'notes_pwa_objects_note_v1';
 const ANIMALS_NOTE_MIGRATED_KEY = 'notes_pwa_animals_note_v2';
 const VEHICLES_NOTE_MIGRATED_KEY = 'notes_pwa_vehicles_note_v1';
 const NOTES_REORDER_AND_CONTENT_V4_KEY = 'notes_pwa_notes_reorder_content_v4';
+const REMOVE_PHOTOS_NOTE_V5_KEY = 'notes_pwa_remove_photos_note_v5';
 
 export function loadNotes(): NoteItem[] {
   try {
@@ -589,6 +590,7 @@ export function loadNotes(): NoteItem[] {
       localStorage.setItem(ANIMALS_NOTE_MIGRATED_KEY, '1');
       localStorage.setItem(VEHICLES_NOTE_MIGRATED_KEY, '1');
       localStorage.setItem(NOTES_REORDER_AND_CONTENT_V4_KEY, '1');
+      localStorage.setItem(REMOVE_PHOTOS_NOTE_V5_KEY, '1');
       return DEFAULT_NOTES;
     }
     const parsed = JSON.parse(raw);
@@ -650,16 +652,18 @@ export function loadNotes(): NoteItem[] {
           updated.push(WEEKLY_GROCERIES_LIST_NOTE);
           changed = true;
         }
+      }
 
-        // 4. Ensure Photos note is present if missing
-        if (
-          !updated.some(
-            (n: NoteItem) =>
-              n.id === 'note-objects-list' ||
-              (n.title || '').trim().toLowerCase() === 'photos',
-          )
-        ) {
-          updated = [PHOTOS_LIST_NOTE, ...updated];
+      if (!localStorage.getItem(REMOVE_PHOTOS_NOTE_V5_KEY)) {
+        localStorage.setItem(REMOVE_PHOTOS_NOTE_V5_KEY, '1');
+        const beforeCount = updated.length;
+        updated = updated.filter((n: NoteItem) => {
+          const t = (n.title || '').trim().toLowerCase();
+          return (
+            n.id !== 'note-objects-list' && t !== 'photos' && t !== 'photo'
+          );
+        });
+        if (updated.length !== beforeCount) {
           changed = true;
         }
       }
@@ -910,6 +914,7 @@ const REMOVE_RECENTS_FAV_MIGRATED_KEY = 'notes_pwa_remove_recents_fav_v1';
 const REMOVE_SHIBUYA_3108_MIGRATED_KEY = 'notes_pwa_remove_shibuya_3108_v1';
 const GROCERY_SHOPPING_MIGRATED_KEY = 'notes_pwa_grocery_shopping_folder_v2';
 const DEFAULT_FORCED_PHOTOS_MIGRATED_KEY = 'notes_pwa_default_forced_photos_v1';
+const BOOKS_FOLDER_MIGRATED_KEY = 'notes_pwa_books_folder_v1';
 
 function migratePhotoFolders(folders: PhotoFolder[]): PhotoFolder[] {
   let result = [...folders];
@@ -1051,6 +1056,45 @@ function migratePhotoFolders(folders: PhotoFolder[]): PhotoFolder[] {
     applyDefaultForcedPhotos();
   }
 
+  const ensureBooksFolder = () => {
+    const idx = result.findIndex(
+      (f) =>
+        f.id === BOOKS_FOLDER.id || f.name.trim().toLowerCase() === 'books',
+    );
+    if (idx === -1) {
+      result = [...result, BOOKS_FOLDER];
+      changed = true;
+    } else {
+      const existing = result[idx];
+      const existingUrls = new Set(existing.photos.map((p) => p.url));
+      const existingIds = new Set(existing.photos.map((p) => p.id));
+      const toAdd = BOOKS_FOLDER.photos.filter(
+        (p) => !existingUrls.has(p.url) && !existingIds.has(p.id),
+      );
+      const nextPhotos =
+        toAdd.length > 0 ? [...existing.photos, ...toAdd] : existing.photos;
+      const alicePhoto =
+        nextPhotos.find((p) => p.url.endsWith('/File_000.png')) ??
+        BOOKS_FOLDER.forcedPhoto;
+      const nextForced = existing.forcedPhoto ?? alicePhoto;
+      if (toAdd.length > 0 || nextForced?.id !== existing.forcedPhoto?.id) {
+        result = result.map((f, i) =>
+          i === idx ? {...f, photos: nextPhotos, forcedPhoto: nextForced} : f,
+        );
+        changed = true;
+      }
+    }
+  };
+
+  try {
+    if (!localStorage.getItem(BOOKS_FOLDER_MIGRATED_KEY)) {
+      localStorage.setItem(BOOKS_FOLDER_MIGRATED_KEY, '1');
+      ensureBooksFolder();
+    }
+  } catch {
+    ensureBooksFolder();
+  }
+
   if (result.length === 0) {
     result = DEFAULT_PHOTO_FOLDERS;
     changed = true;
@@ -1122,6 +1166,7 @@ export async function loadPhotoFolders(): Promise<PhotoFolder[]> {
     localStorage.setItem(REMOVE_SHIBUYA_3108_MIGRATED_KEY, '1');
     localStorage.setItem(GROCERY_SHOPPING_MIGRATED_KEY, '1');
     localStorage.setItem(DEFAULT_FORCED_PHOTOS_MIGRATED_KEY, '1');
+    localStorage.setItem(BOOKS_FOLDER_MIGRATED_KEY, '1');
   } catch {
     // Ignore
   }

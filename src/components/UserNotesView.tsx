@@ -6,8 +6,49 @@ import {
   X,
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import type {NoteItem, ResolvedNoteView} from '../types';
+import type {NoteItem, NumberedListEntry, ResolvedNoteView} from '../types';
 import {getNonEmptyLines} from '../utils/listEngine';
+
+interface EditableRow {
+  rowId: string;
+  number: number;
+  name: string;
+  isTarget: boolean;
+  lineIndex: number;
+}
+
+function cleanRawLineName(rawLine: string): string {
+  return rawLine
+    .trim()
+    .replace(/(?:^|\s)#\s*\d+(?:\s|$)/g, ' ')
+    .replace(/(?:^|\s)\d+\s*#(?:\s|$)/g, ' ')
+    .replace(/\s*#+\s*$/, '')
+    .replace(/^#+\s+/, '')
+    .replace(/\s+#(?=\s|$)/g, ' ')
+    .trim();
+}
+
+function formatLineWithMarker(
+  rawLine: string | undefined,
+  newName: string,
+  forceTarget: boolean,
+): string {
+  const trimmed = (rawLine || '').trim();
+  const explicitMatch =
+    trimmed.match(/(?:^|\s)#\s*(\d+)(?:\s|$)/) ||
+    trimmed.match(/(?:^|\s)(\d+)\s*#(?:\s|$)/);
+  const hasMarker =
+    forceTarget ||
+    Boolean(explicitMatch) ||
+    /\s*#(?:\s*\d+)?$/.test(trimmed) ||
+    /^#\s+/.test(trimmed) ||
+    /(?:^|\s)#(?:\s|\d|$)/.test(trimmed);
+  if (!hasMarker) {
+    return newName;
+  }
+  const suffix = explicitMatch?.[1] ? `#${explicitMatch[1]}` : '#';
+  return newName ? `${newName} ${suffix}` : suffix;
+}
 
 interface UserNotesViewProps {
   folderTitle: string;
@@ -16,7 +57,7 @@ interface UserNotesViewProps {
   onUpdateTimestampHeaderText?: (text: string) => void;
   resolvedNotes: ResolvedNoteView[];
   onBackToHome: () => void;
-  onUpdateNote: (note: NoteItem) => void;
+  onUpdateNote: (note: NoteItem, updatedEntries?: NumberedListEntry[]) => void;
   onCreateNormalNote: () => string;
   isExiting?: boolean;
   skipEnterAnimation?: boolean;
@@ -65,11 +106,17 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
   const [closingNoteId, setClosingNoteId] = useState<string | null>(null);
   const [isNotePresented, setIsNotePresented] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [editableRows, setEditableRows] = useState<EditableRow[]>([]);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const rowInputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const rowIdCounterRef = useRef(0);
+  const initializedNoteIdRef = useRef<string | null>(null);
+  const latestContentLinesRef = useRef<string[]>([]);
+  const pendingFocusRef = useRef<{rowId: string; caret: number} | null>(null);
 
   useEffect(() => {
     return () => {
@@ -82,6 +129,42 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     };
   }, []);
 
+  const buildEditableRows = (resolved: ResolvedNoteView | null): EditableRow[] => {
+    if (!resolved || !resolved.isSpecial99List) {
+      latestContentLinesRef.current = [];
+      return [];
+    }
+    const rawLines = resolved.note.content.split(/\r?\n/);
+    const usedIndices = new Set<number>();
+    const rows: EditableRow[] = resolved.entries.map((entry) => {
+      let matchedIdx = -1;
+      for (let i = 0; i < rawLines.length; i++) {
+        if (usedIndices.has(i)) continue;
+        const cleaned = cleanRawLineName(rawLines[i]);
+        if (cleaned === entry.name) {
+          matchedIdx = i;
+          usedIndices.add(i);
+          break;
+        }
+      }
+      if (matchedIdx === -1) {
+        rawLines.push(entry.isTarget ? `${entry.name} #` : entry.name);
+        matchedIdx = rawLines.length - 1;
+        usedIndices.add(matchedIdx);
+      }
+      rowIdCounterRef.current += 1;
+      return {
+        rowId: `row-${rowIdCounterRef.current}`,
+        number: entry.number,
+        name: entry.name,
+        isTarget: entry.isTarget,
+        lineIndex: matchedIdx,
+      };
+    });
+    latestContentLinesRef.current = rawLines;
+    return rows;
+  };
+
   const openNote = (noteId: string) => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
@@ -91,6 +174,10 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    const targetResolved =
+      resolvedNotes.find((r) => r.note.id === noteId) ?? null;
+    initializedNoteIdRef.current = targetResolved ? targetResolved.note.id : null;
+    setEditableRows(buildEditableRows(targetResolved));
     setClosingNoteId(null);
     setSelectedNoteId(noteId);
     setIsNotePresented(false);
@@ -143,6 +230,43 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     [resolvedNotes, displayedNoteId],
   );
 
+  // Keep editable rows synced if active note changes externally without resetting mid-edit
+  useEffect(() => {
+    if (!activeResolved || !activeResolved.isSpecial99List) {
+      if (!displayedNoteId) {
+        initializedNoteIdRef.current = null;
+        setEditableRows([]);
+        latestContentLinesRef.current = [];
+      }
+      return;
+    }
+
+    if (initializedNoteIdRef.current === activeResolved.note.id) {
+      return;
+    }
+
+    initializedNoteIdRef.current = activeResolved.note.id;
+    setEditableRows(buildEditableRows(activeResolved));
+  }, [activeResolved, displayedNoteId]);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    window.requestAnimationFrame(() => {
+      const el = rowInputRefs.current.get(pending.rowId);
+      if (el) {
+        el.focus();
+        const pos = Math.min(el.value.length, Math.max(0, pending.caret));
+        try {
+          el.setSelectionRange(pos, pos);
+        } catch {
+          // Ignore selection errors
+        }
+      }
+    });
+  }, [editableRows]);
+
   // Sync background colors seamlessly across status bar, document, and view containers
   useEffect(() => {
     if (isExiting) return;
@@ -186,43 +310,179 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
     };
   }, [selectedNoteId]);
 
-  // Allow in-place editing of item names on the note page
-  const handleEditItemName = (
+  const commitRows = (
     note: NoteItem,
-    oldEntryName: string,
-    newEntryName: string,
+    nextRows: EditableRow[],
+    nextLines: string[],
   ) => {
-    const lines = note.content.split(/\r?\n/);
-    const updatedLines = lines.map((line) => {
-      const trimmed = line.trim();
-      const hasHash =
-        /\s*#(?:\s*\d+)?$/.test(trimmed) ||
-        /^#\s+/.test(trimmed) ||
-        /(?:^|\s)#(?:\s|\d|$)/.test(trimmed);
-      const clean = trimmed
-        .replace(/(?:^|\s)#\s*\d+(?:\s|$)/g, ' ')
-        .replace(/(?:^|\s)\d+\s*#(?:\s|$)/g, ' ')
-        .replace(/\s*#+\s*$/, '')
-        .replace(/^#+\s+/, '')
-        .replace(/\s+#(?=\s|$)/g, ' ')
-        .trim();
+    const normalizedRows = nextRows.map((r, i) => ({...r, number: i + 1}));
+    latestContentLinesRef.current = nextLines;
+    setEditableRows(normalizedRows);
+    const updatedEntries: NumberedListEntry[] = normalizedRows.map((r) => ({
+      number: r.number,
+      name: r.name,
+      isTarget: r.isTarget,
+    }));
+    onUpdateNote(
+      {
+        ...note,
+        content: nextLines.join('\n'),
+        updatedAt: Date.now(),
+      },
+      updatedEntries,
+    );
+  };
 
-      if (clean === oldEntryName) {
-        return hasHash ? `${newEntryName.trim()} #` : newEntryName.trim();
+  // In-place edit of item text without reshuffling the list or losing focus
+  const handleEditRowName = (
+    note: NoteItem,
+    rowIndex: number,
+    newValue: string,
+  ) => {
+    const target = editableRows[rowIndex];
+    if (!target) return;
+    const nextLines = [...latestContentLinesRef.current];
+    nextLines[target.lineIndex] = formatLineWithMarker(
+      nextLines[target.lineIndex],
+      newValue,
+      target.isTarget,
+    );
+    const nextRows = editableRows.map((r, i) =>
+      i === rowIndex ? {...r, name: newValue} : r,
+    );
+    commitRows(note, nextRows, nextLines);
+  };
+
+  // Handle Backspace (delete empty line or merge up at caret 0) and Enter (split/insert line)
+  const handleRowKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    note: NoteItem,
+    rowIndex: number,
+  ) => {
+    const input = e.currentTarget;
+    const selStart = input.selectionStart ?? 0;
+    const selEnd = input.selectionEnd ?? 0;
+    const row = editableRows[rowIndex];
+    if (!row) return;
+
+    if (e.key === 'Backspace') {
+      if (row.name.length === 0) {
+        if (editableRows.length <= 1) return;
+        e.preventDefault();
+        const removedLineIdx = row.lineIndex;
+        const nextLines = latestContentLinesRef.current.filter(
+          (_, i) => i !== removedLineIdx,
+        );
+        const nextRows = editableRows
+          .filter((_, i) => i !== rowIndex)
+          .map((r) =>
+            r.lineIndex > removedLineIdx
+              ? {...r, lineIndex: r.lineIndex - 1}
+              : r,
+          );
+        const focusIdx = Math.max(0, rowIndex - 1);
+        const focusRow = nextRows[focusIdx];
+        if (focusRow) {
+          pendingFocusRef.current = {
+            rowId: focusRow.rowId,
+            caret: focusRow.name.length,
+          };
+        }
+        commitRows(note, nextRows, nextLines);
+        return;
       }
-      return line;
-    });
 
-    onUpdateNote({
-      ...note,
-      content: updatedLines.join('\n'),
-      updatedAt: Date.now(),
-    });
+      if (selStart === 0 && selEnd === 0 && rowIndex > 0) {
+        e.preventDefault();
+        const prevRow = editableRows[rowIndex - 1];
+        const mergedCaret = prevRow.name.length;
+        const mergedName = prevRow.name + row.name;
+        const mergedIsTarget = prevRow.isTarget || row.isTarget;
+        const removedLineIdx = row.lineIndex;
+
+        const workingLines = [...latestContentLinesRef.current];
+        const prevLineIdx = prevRow.lineIndex;
+        workingLines[prevLineIdx] = formatLineWithMarker(
+          workingLines[prevLineIdx] || workingLines[removedLineIdx],
+          mergedName,
+          mergedIsTarget,
+        );
+        const nextLines = workingLines.filter((_, i) => i !== removedLineIdx);
+
+        const nextRows = editableRows
+          .filter((_, i) => i !== rowIndex)
+          .map((r) => {
+            const adjustedLineIdx =
+              r.lineIndex > removedLineIdx ? r.lineIndex - 1 : r.lineIndex;
+            if (r.rowId === prevRow.rowId) {
+              return {
+                ...r,
+                name: mergedName,
+                isTarget: mergedIsTarget,
+                lineIndex: adjustedLineIdx,
+              };
+            }
+            return {...r, lineIndex: adjustedLineIdx};
+          });
+
+        pendingFocusRef.current = {
+          rowId: prevRow.rowId,
+          caret: mergedCaret,
+        };
+        commitRows(note, nextRows, nextLines);
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const before = row.name.slice(0, selStart);
+      const after = row.name.slice(selEnd);
+      const insertLineIdx = row.lineIndex + 1;
+
+      const nextLines = [...latestContentLinesRef.current];
+      nextLines[row.lineIndex] = formatLineWithMarker(
+        nextLines[row.lineIndex],
+        before,
+        row.isTarget,
+      );
+      nextLines.splice(insertLineIdx, 0, after);
+
+      rowIdCounterRef.current += 1;
+      const newRow: EditableRow = {
+        rowId: `row-${rowIdCounterRef.current}`,
+        number: rowIndex + 2,
+        name: after,
+        isTarget: false,
+        lineIndex: insertLineIdx,
+      };
+
+      const nextRows: EditableRow[] = [];
+      for (let i = 0; i < editableRows.length; i++) {
+        const current = editableRows[i];
+        const shiftedLineIdx =
+          current.lineIndex >= insertLineIdx
+            ? current.lineIndex + 1
+            : current.lineIndex;
+        if (i === rowIndex) {
+          nextRows.push({...current, name: before, lineIndex: current.lineIndex});
+          nextRows.push(newRow);
+        } else {
+          nextRows.push({...current, lineIndex: shiftedLineIdx});
+        }
+      }
+
+      pendingFocusRef.current = {
+        rowId: newRow.rowId,
+        caret: 0,
+      };
+      commitRows(note, nextRows, nextLines);
+    }
   };
 
   const renderNotePage = () => {
     if (!activeResolved) return null;
-    const {note, isSpecial99List, entries} = activeResolved;
+    const {note, isSpecial99List} = activeResolved;
 
     return (
       <div
@@ -274,20 +534,28 @@ export const UserNotesView: React.FC<UserNotesViewProps> = ({
             {isSpecial99List ? (
               <div className="mt-4">
                 <ol className="space-y-1">
-                  {entries.map((entry) => (
+                  {editableRows.map((row, idx) => (
                     <li
-                      key={`${entry.number}-${entry.name}`}
+                      key={row.rowId}
                       className="flex items-baseline gap-2.5 py-0.5"
                     >
                       <span className="w-9 shrink-0 text-right font-normal text-[17px] sm:text-[18px] leading-[1.52] text-[#8E8E93] tabular-nums select-none">
-                        {entry.number}.
+                        {idx + 1}.
                       </span>
                       <input
+                        ref={(el) => {
+                          if (el) {
+                            rowInputRefs.current.set(row.rowId, el);
+                          } else {
+                            rowInputRefs.current.delete(row.rowId);
+                          }
+                        }}
                         type="text"
-                        value={entry.name}
+                        value={row.name}
                         onChange={(e) =>
-                          handleEditItemName(note, entry.name, e.target.value)
+                          handleEditRowName(note, idx, e.target.value)
                         }
+                        onKeyDown={(e) => handleRowKeyDown(e, note, idx)}
                         className="flex-1 bg-transparent text-[17px] sm:text-[18px] font-normal leading-[1.52] text-[#3A3A3C] focus:outline-none rounded px-1 -mx-1"
                       />
                     </li>
