@@ -255,7 +255,7 @@ export const WEEKLY_GROCERIES_CONTENT = [
   'Sausages',
   'Salmon fillets',
   'Tofu',
-  'Eggs',
+  'Eggs#',
   'Fresh milk',
   'Butter',
   'Greek yogurt',

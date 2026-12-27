@@ -580,6 +580,8 @@ const ANIMALS_NOTE_MIGRATED_KEY = 'notes_pwa_animals_note_v2';
 const VEHICLES_NOTE_MIGRATED_KEY = 'notes_pwa_vehicles_note_v1';
 const NOTES_REORDER_AND_CONTENT_V4_KEY = 'notes_pwa_notes_reorder_content_v4';
 const REMOVE_PHOTOS_NOTE_V5_KEY = 'notes_pwa_remove_photos_note_v5';
+const WEEKLY_GROCERIES_EGG_FORCED_V1_KEY =
+  'notes_pwa_weekly_groceries_egg_forced_v1';
 
 export function loadNotes(): NoteItem[] {
   try {
@@ -591,6 +593,7 @@ export function loadNotes(): NoteItem[] {
       localStorage.setItem(VEHICLES_NOTE_MIGRATED_KEY, '1');
       localStorage.setItem(NOTES_REORDER_AND_CONTENT_V4_KEY, '1');
       localStorage.setItem(REMOVE_PHOTOS_NOTE_V5_KEY, '1');
+      localStorage.setItem(WEEKLY_GROCERIES_EGG_FORCED_V1_KEY, '1');
       return DEFAULT_NOTES;
     }
     const parsed = JSON.parse(raw);
@@ -666,6 +669,44 @@ export function loadNotes(): NoteItem[] {
         if (updated.length !== beforeCount) {
           changed = true;
         }
+      }
+
+      if (!localStorage.getItem(WEEKLY_GROCERIES_EGG_FORCED_V1_KEY)) {
+        localStorage.setItem(WEEKLY_GROCERIES_EGG_FORCED_V1_KEY, '1');
+        updated = updated.map((n: NoteItem) => {
+          if (
+            n.id !== 'note-weekly-groceries' &&
+            (n.title || '').trim().toLowerCase() !== 'weekly groceries'
+          ) {
+            return n;
+          }
+          const lines = n.content.split(/\r?\n/);
+          let foundEgg = false;
+          const nextLines = lines.map((line) => {
+            const cleaned = line
+              .trim()
+              .replace(/(?:^|\s)#\s*\d+(?:\s|$)/g, ' ')
+              .replace(/(?:^|\s)\d+\s*#(?:\s|$)/g, ' ')
+              .replace(/\s*#+\s*$/, '')
+              .replace(/^#+\s+/, '')
+              .replace(/\s+#(?=\s|$)/g, ' ')
+              .trim();
+            if (/^eggs?$/i.test(cleaned)) {
+              foundEgg = true;
+              return `${cleaned}#`;
+            }
+            return cleaned;
+          });
+          if (!foundEgg) {
+            nextLines.push('Eggs#');
+          }
+          const nextContent = nextLines.join('\n');
+          if (nextContent !== n.content) {
+            changed = true;
+            return {...n, content: nextContent};
+          }
+          return n;
+        });
       }
 
       if (changed) {
