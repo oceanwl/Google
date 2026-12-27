@@ -8,7 +8,10 @@ import {OfflineIndicator} from './components/OfflineIndicator';
 import {PhotosView} from './components/PhotosView';
 import {SearchView} from './components/SearchView';
 import {UserNotesView} from './components/UserNotesView';
-import {DEFAULT_SCREENSHOT_PATH} from './data/defaultNotes';
+import {
+  DEFAULT_LOCKSCREEN_WALLPAPER_PATH,
+  DEFAULT_SCREENSHOT_PATH,
+} from './data/defaultNotes';
 import {DEFAULT_PHOTO_FOLDERS} from './data/defaultPhotos';
 import type {HomeHotspot} from './data/hotspots';
 import type {
@@ -279,9 +282,24 @@ export default function App() {
     let photoTimer: number | undefined;
     loadHomeScreenshot().then((url) => {
       if (active) setScreenshotUrl(url);
-      // Defer heavy IndexedDB photo folder loading until after main background loads
+      // Defer secondary preloading until after main background loads
       photoTimer = window.setTimeout(() => {
         if (!active) return;
+        const lockWallpaperUrl =
+          lockScreenSettings.wallpaperPreset === 'custom' &&
+          lockScreenSettings.customWallpaper
+            ? lockScreenSettings.customWallpaper
+            : lockScreenSettings.wallpaperPreset === 'starry'
+              ? DEFAULT_LOCKSCREEN_WALLPAPER_PATH
+              : null;
+        if (lockWallpaperUrl && typeof Image !== 'undefined') {
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = lockWallpaperUrl;
+          if (typeof img.decode === 'function') {
+            img.decode().catch(() => {});
+          }
+        }
         loadPhotoFolders().then((folders) => {
           if (active) setPhotoFolders(folders);
         });

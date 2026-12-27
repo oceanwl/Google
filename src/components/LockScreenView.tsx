@@ -211,14 +211,17 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
     }
   };
 
-  const wallpaperStyle = useMemo<React.CSSProperties>(() => {
+  const wallpaperImageUrl = useMemo<string | null>(() => {
     if (settings.wallpaperPreset === 'custom' && settings.customWallpaper) {
-      return {
-        backgroundImage: `url("${settings.customWallpaper}")`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-      };
+      return settings.customWallpaper;
     }
+    if (settings.wallpaperPreset === 'ocean' || settings.wallpaperPreset === 'midnight') {
+      return null;
+    }
+    return DEFAULT_LOCKSCREEN_WALLPAPER_PATH;
+  }, [settings.customWallpaper, settings.wallpaperPreset]);
+
+  const gradientWallpaperStyle = useMemo<React.CSSProperties | null>(() => {
     if (settings.wallpaperPreset === 'ocean') {
       return {
         background:
@@ -231,19 +234,14 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
           'radial-gradient(circle at 50% 30%, rgba(45, 55, 80, 0.28) 0%, transparent 60%), linear-gradient(180deg, #090b10 0%, #040507 100%)',
       };
     }
-    return {
-      backgroundImage: `url("${DEFAULT_LOCKSCREEN_WALLPAPER_PATH}")`,
-      backgroundSize: 'cover',
-      backgroundPosition: 'center',
-    };
-  }, [settings.customWallpaper, settings.wallpaperPreset]);
-
+    return null;
+  }, [settings.wallpaperPreset]);
 
   return (
     <main
       aria-label="Lock Screen"
       className={`fixed inset-0 z-40 flex flex-col overflow-hidden text-white select-none ${
-        isExiting ? 'pointer-events-none animate-lock-fade-away' : 'animate-app-enter'
+        isExiting ? 'pointer-events-none animate-lock-fade-away' : ''
       }`}
       style={{
         backgroundColor:
@@ -255,11 +253,25 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
         touchAction: 'manipulation',
       }}
     >
-      {/* Wallpaper Layer */}
-      <div
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
-        style={wallpaperStyle}
-      />
+      {/* Wallpaper Layer (no intermediate backdrop root between wallpaper and keypad buttons) */}
+      {wallpaperImageUrl ? (
+        <img
+          src={wallpaperImageUrl}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover object-center select-none"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+          style={gradientWallpaperStyle ?? undefined}
+        />
+      )}
 
       {/* Lock Screen Status Bar */}
       {showStatusBar && (
@@ -309,9 +321,9 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
         </header>
       )}
 
-      {/* Main Lock Content */}
+      {/* Main Lock Content (no z-index stacking context so backdrop-filter samples wallpaper directly) */}
       <div
-        className="relative z-10 mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-between px-6"
+        className="relative mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-between px-6"
         style={{
           paddingTop: 'calc(max(env(safe-area-inset-top, 0px), 46px) + 28px)',
           paddingBottom:
@@ -404,12 +416,13 @@ export const LockScreenView: React.FC<LockScreenViewProps> = ({
                   height: 'clamp(68px, calc(var(--app-w, 100vw) * 0.194), 80px)',
                   backgroundColor: isPressed
                     ? 'rgba(255, 255, 255, 0.52)'
-                    : 'rgba(255, 255, 255, 0.17)',
-                  boxShadow: 'inset 0 0 0 0.5px rgba(255, 255, 255, 0.18)',
-                  backdropFilter: 'blur(26px) saturate(150%)',
-                  WebkitBackdropFilter: 'blur(26px) saturate(150%)',
+                    : 'rgba(255, 255, 255, 0.18)',
+                  boxShadow: 'inset 0 0 0 0.5px rgba(255, 255, 255, 0.22)',
+                  backdropFilter: 'blur(26px) saturate(160%)',
+                  WebkitBackdropFilter: 'blur(26px) saturate(160%)',
+                  transform: 'translate3d(0, 0, 0)',
                 }}
-                className={`relative flex flex-col items-center justify-center rounded-full text-white focus:outline-none transition-colors duration-200 ${
+                className={`relative flex flex-col items-center justify-center overflow-hidden rounded-full text-white focus:outline-none transition-colors duration-150 ${
                   item.isZero ? 'col-start-2' : ''
                 }`}
               >
