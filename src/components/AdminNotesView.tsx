@@ -28,7 +28,11 @@ import {
   X,
 } from 'lucide-react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {DEFAULT_SCREENSHOT_PATH} from '../data/defaultNotes';
+import {
+  DEFAULT_APP_LIBRARY_SCREENSHOT_PATH,
+  DEFAULT_SCREENSHOT_PATH,
+  DEFAULT_WIDGET_SCREENSHOT_PATH,
+} from '../data/defaultNotes';
 import {DEFAULT_PHOTO_FOLDERS, STARTER_PHOTOS} from '../data/defaultPhotos';
 import {
   HOME_HOTSPOTS,
@@ -98,6 +102,8 @@ interface AdminNotesViewProps {
   onClearSearchLog?: () => void;
   onEnterMode?: (mode: AppMode) => void;
   screenshotUrl: string;
+  widgetScreenshotUrl?: string;
+  appLibraryScreenshotUrl?: string;
   calibration: HotspotCalibration;
   hotspots?: HomeHotspot[];
   onUpdateHotspots?: (hotspots: HomeHotspot[]) => void;
@@ -108,6 +114,10 @@ interface AdminNotesViewProps {
   onReorderNotes?: (notes: NoteItem[]) => void;
   onUploadScreenshot: (dataUrl: string) => Promise<void>;
   onResetScreenshot: () => Promise<void>;
+  onUploadWidgetScreenshot?: (dataUrl: string) => Promise<void>;
+  onResetWidgetScreenshot?: () => Promise<void>;
+  onUploadAppLibraryScreenshot?: (dataUrl: string) => Promise<void>;
+  onResetAppLibraryScreenshot?: () => Promise<void>;
   onUpdateCalibration: (cal: HotspotCalibration) => void;
   acClearsLockBadges?: boolean;
   onUpdateAcClearsLockBadges?: (enabled: boolean) => void;
@@ -210,7 +220,13 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
   onReorderNotes,
   onUploadScreenshot,
   onResetScreenshot,
+  onUploadWidgetScreenshot,
+  onResetWidgetScreenshot,
+  onUploadAppLibraryScreenshot,
+  onResetAppLibraryScreenshot,
   onUpdateCalibration,
+  widgetScreenshotUrl = DEFAULT_WIDGET_SCREENSHOT_PATH,
+  appLibraryScreenshotUrl = DEFAULT_APP_LIBRARY_SCREENSHOT_PATH,
   acClearsLockBadges = true,
   onUpdateAcClearsLockBadges,
   initialTab = 'main-page',
@@ -284,6 +300,18 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
       serverChatConfigured: false,
     });
   const [isSavingImage, setIsSavingImage] = useState(false);
+  const [isSavingWidgetImage, setIsSavingWidgetImage] = useState(false);
+  const [widgetUploadError, setWidgetUploadError] = useState<string | null>(
+    null,
+  );
+  const [widgetUploadSuccessMsg, setWidgetUploadSuccessMsg] = useState<
+    string | null
+  >(null);
+  const [isSavingAppLibImage, setIsSavingAppLibImage] = useState(false);
+  const [appLibUploadError, setAppLibUploadError] = useState<string | null>(null);
+  const [appLibUploadSuccessMsg, setAppLibUploadSuccessMsg] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     if (activeTab !== 'main-page') return;
@@ -296,6 +324,8 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     };
   }, [activeTab]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const widgetFileInputRef = useRef<HTMLInputElement | null>(null);
+  const appLibFileInputRef = useRef<HTMLInputElement | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const calibrationRef = useRef(calibration);
   const selectedZoneIdRef = useRef(selectedZoneId);
@@ -681,6 +711,76 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
     }
   };
 
+  const handleAppLibraryFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !onUploadAppLibraryScreenshot) return;
+    setAppLibUploadError(null);
+    setAppLibUploadSuccessMsg(null);
+
+    if (!file.type.startsWith('image/')) {
+      setAppLibUploadError(
+        'Please select a valid image file (PNG, JPG, or WebP).',
+      );
+      return;
+    }
+
+    setIsSavingAppLibImage(true);
+    try {
+      const originalDataUrl = await readImageAsOriginalDataUrl(file);
+      await onUploadAppLibraryScreenshot(originalDataUrl);
+      setAppLibUploadSuccessMsg(
+        'App Library picture updated at full original quality!',
+      );
+      setTimeout(() => setAppLibUploadSuccessMsg(null), 4000);
+    } catch (err) {
+      setAppLibUploadError(
+        err instanceof Error ? err.message : 'Failed to save picture.',
+      );
+    } finally {
+      setIsSavingAppLibImage(false);
+      if (appLibFileInputRef.current) {
+        appLibFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleWidgetFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !onUploadWidgetScreenshot) return;
+    setWidgetUploadError(null);
+    setWidgetUploadSuccessMsg(null);
+
+    if (!file.type.startsWith('image/')) {
+      setWidgetUploadError(
+        'Please select a valid image file (PNG, JPG, or WebP).',
+      );
+      return;
+    }
+
+    setIsSavingWidgetImage(true);
+    try {
+      const originalDataUrl = await readImageAsOriginalDataUrl(file);
+      await onUploadWidgetScreenshot(originalDataUrl);
+      setWidgetUploadSuccessMsg(
+        'Widget Page picture updated at full original quality!',
+      );
+      setTimeout(() => setWidgetUploadSuccessMsg(null), 4000);
+    } catch (err) {
+      setWidgetUploadError(
+        err instanceof Error ? err.message : 'Failed to save picture.',
+      );
+    } finally {
+      setIsSavingWidgetImage(false);
+      if (widgetFileInputRef.current) {
+        widgetFileInputRef.current.value = '';
+      }
+    }
+  };
+
   const handleSetTargetLine = (note: NoteItem, targetIndex: number) => {
     const lines = getNonEmptyLines(note.content);
     const updated = lines.map((line, idx) => {
@@ -996,6 +1096,20 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
               type="file"
               accept="image/*"
               onChange={handleFileChange}
+              className="hidden"
+            />
+            <input
+              ref={widgetFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleWidgetFileChange}
+              className="hidden"
+            />
+            <input
+              ref={appLibFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAppLibraryFileChange}
               className="hidden"
             />
 
@@ -1526,6 +1640,148 @@ export const AdminNotesView: React.FC<AdminNotesViewProps> = ({
                   </button>
                 </div>
               )}
+            </section>
+
+            {/* Widget Page Picture Card */}
+            <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-black shadow-xs">
+                    <img
+                      src={widgetScreenshotUrl}
+                      alt="Widget Page preview thumbnail"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold text-neutral-900 truncate">
+                      Widget Page Picture
+                    </h2>
+                    <p className="text-xs text-neutral-500">
+                      Static screenshot shown when sliding left from Main Screen
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSavingWidgetImage || !onUploadWidgetScreenshot}
+                    onClick={() => widgetFileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                    <span>
+                      {isSavingWidgetImage ? 'Uploading...' : 'Upload Picture'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {widgetUploadSuccessMsg && (
+                <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{widgetUploadSuccessMsg}</span>
+                </div>
+              )}
+
+              {widgetUploadError && (
+                <div className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {widgetUploadError}
+                </div>
+              )}
+
+              {widgetScreenshotUrl !== DEFAULT_WIDGET_SCREENSHOT_PATH &&
+                onResetWidgetScreenshot && (
+                  <div className="mt-3 border-t border-neutral-100 pt-2.5 text-right text-xs">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onResetWidgetScreenshot();
+                        setWidgetUploadSuccessMsg(
+                          'Reset to default Widget Page screenshot.',
+                        );
+                        setTimeout(() => setWidgetUploadSuccessMsg(null), 3000);
+                      }}
+                      className="inline-flex items-center gap-1 font-medium text-neutral-500 hover:text-neutral-800"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset to Default</span>
+                    </button>
+                  </div>
+                )}
+            </section>
+
+            {/* App Library Picture Card */}
+            <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-black shadow-xs">
+                    <img
+                      src={appLibraryScreenshotUrl}
+                      alt="App Library preview thumbnail"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold text-neutral-900 truncate">
+                      App Library Picture
+                    </h2>
+                    <p className="text-xs text-neutral-500">
+                      Static screenshot shown when sliding right from Main Screen
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSavingAppLibImage || !onUploadAppLibraryScreenshot}
+                    onClick={() => appLibFileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                    <span>
+                      {isSavingAppLibImage ? 'Uploading...' : 'Upload Picture'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {appLibUploadSuccessMsg && (
+                <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{appLibUploadSuccessMsg}</span>
+                </div>
+              )}
+
+              {appLibUploadError && (
+                <div className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {appLibUploadError}
+                </div>
+              )}
+
+              {appLibraryScreenshotUrl !== DEFAULT_APP_LIBRARY_SCREENSHOT_PATH &&
+                onResetAppLibraryScreenshot && (
+                  <div className="mt-3 border-t border-neutral-100 pt-2.5 text-right text-xs">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onResetAppLibraryScreenshot();
+                        setAppLibUploadSuccessMsg(
+                          'Reset to default App Library screenshot.',
+                        );
+                        setTimeout(() => setAppLibUploadSuccessMsg(null), 3000);
+                      }}
+                      className="inline-flex items-center gap-1 font-medium text-neutral-500 hover:text-neutral-800"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset to Default</span>
+                    </button>
+                  </div>
+                )}
             </section>
 
             {/* AC Button Functionality Setting */}

@@ -1,7 +1,9 @@
 import {
   ANIMALS_LIST_NOTE,
+  DEFAULT_APP_LIBRARY_SCREENSHOT_PATH,
   DEFAULT_NOTES,
   DEFAULT_SCREENSHOT_PATH,
+  DEFAULT_WIDGET_SCREENSHOT_PATH,
   VEHICLES_LIST_NOTE,
   WEEKLY_GROCERIES_CONTENT,
   WEEKLY_GROCERIES_LIST_NOTE,
@@ -88,6 +90,8 @@ const NOTES_KEY = 'notes_pwa_list_notes_v1';
 const CALIBRATION_KEY = 'notes_pwa_hotspot_calibration_v1';
 const HOTSPOTS_KEY = 'notes_pwa_hotspots_v1';
 const SCREENSHOT_FALLBACK_KEY = 'notes_pwa_screenshot_fallback_v1';
+const WIDGET_SCREENSHOT_FALLBACK_KEY = 'notes_pwa_widget_screenshot_fallback_v1';
+const APP_LIBRARY_FALLBACK_KEY = 'notes_pwa_app_library_fallback_v1';
 const NOTIFICATION_RELAY_SETTINGS_KEY = 'notes_pwa_notification_relay_settings_v1';
 const CALCULATOR_SETTINGS_KEY = 'notes_pwa_calculator_settings_v2';
 const LOCK_SCREEN_SETTINGS_KEY = 'notes_pwa_lock_screen_settings_v2';
@@ -126,6 +130,8 @@ export function saveAcClearsLockBadges(enabled: boolean): void {
 const DB_NAME = 'notes_pwa_assets_db';
 const STORE_NAME = 'assets';
 const SCREENSHOT_RECORD_KEY = 'homescreen_screenshot';
+const WIDGET_SCREENSHOT_RECORD_KEY = 'widget_page_screenshot_v1';
+const APP_LIBRARY_RECORD_KEY = 'app_library_screenshot_v1';
 
 export const DEFAULT_CALIBRATION: HotspotCalibration = {
   offsetX: 0,
@@ -946,6 +952,156 @@ export async function resetHomeScreenshot(): Promise<string> {
   }
 
   return DEFAULT_SCREENSHOT_PATH;
+}
+
+export async function loadAppLibraryScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    const result = await new Promise<string | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(APP_LIBRARY_RECORD_KEY);
+      req.onsuccess = () =>
+        resolve(typeof req.result === 'string' ? req.result : undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (result) {
+      return result;
+    }
+  } catch {
+    // Try localStorage fallback
+  }
+
+  try {
+    const fallback = localStorage.getItem(APP_LIBRARY_FALLBACK_KEY);
+    if (fallback) {
+      return fallback;
+    }
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_APP_LIBRARY_SCREENSHOT_PATH;
+}
+
+export async function saveAppLibraryScreenshot(dataUrl: string): Promise<void> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(dataUrl, APP_LIBRARY_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return;
+  } catch {
+    try {
+      localStorage.setItem(APP_LIBRARY_FALLBACK_KEY, dataUrl);
+    } catch {
+      throw new Error(
+        'Could not store App Library screenshot locally (storage quota exceeded).',
+      );
+    }
+  }
+}
+
+export async function resetAppLibraryScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(APP_LIBRARY_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+
+  try {
+    localStorage.removeItem(APP_LIBRARY_FALLBACK_KEY);
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_APP_LIBRARY_SCREENSHOT_PATH;
+}
+
+export async function loadWidgetScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    const result = await new Promise<string | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(WIDGET_SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () =>
+        resolve(typeof req.result === 'string' ? req.result : undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (result) {
+      return result;
+    }
+  } catch {
+    // Try localStorage fallback
+  }
+
+  try {
+    const fallback = localStorage.getItem(WIDGET_SCREENSHOT_FALLBACK_KEY);
+    if (fallback) {
+      return fallback;
+    }
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_WIDGET_SCREENSHOT_PATH;
+}
+
+export async function saveWidgetScreenshot(dataUrl: string): Promise<void> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(dataUrl, WIDGET_SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    return;
+  } catch {
+    try {
+      localStorage.setItem(WIDGET_SCREENSHOT_FALLBACK_KEY, dataUrl);
+    } catch {
+      throw new Error(
+        'Could not store Widget Page screenshot locally (storage quota exceeded).',
+      );
+    }
+  }
+}
+
+export async function resetWidgetScreenshot(): Promise<string> {
+  try {
+    const db = await openAssetsDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(WIDGET_SCREENSHOT_RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore
+  }
+
+  try {
+    localStorage.removeItem(WIDGET_SCREENSHOT_FALLBACK_KEY);
+  } catch {
+    // Ignore
+  }
+
+  return DEFAULT_WIDGET_SCREENSHOT_PATH;
 }
 
 const PHOTO_FOLDERS_RECORD_KEY = 'photo_folders_v1';

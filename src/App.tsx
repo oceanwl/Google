@@ -9,8 +9,10 @@ import {PhotosView} from './components/PhotosView';
 import {SearchView} from './components/SearchView';
 import {UserNotesView} from './components/UserNotesView';
 import {
+  DEFAULT_APP_LIBRARY_SCREENSHOT_PATH,
   DEFAULT_LOCKSCREEN_WALLPAPER_PATH,
   DEFAULT_SCREENSHOT_PATH,
+  DEFAULT_WIDGET_SCREENSHOT_PATH,
 } from './data/defaultNotes';
 import {DEFAULT_PHOTO_FOLDERS} from './data/defaultPhotos';
 import type {HomeHotspot} from './data/hotspots';
@@ -32,6 +34,7 @@ import {resolveNoteForUserMode} from './utils/listEngine';
 import {
   loadAcClearsLockBadges,
   loadActivePhotoFolderId,
+  loadAppLibraryScreenshot,
   loadCalibration,
   loadCalculatorSettings,
   loadFolderTitle,
@@ -44,9 +47,13 @@ import {
   loadSearchLog,
   loadSearchSettings,
   loadTimestampHeaderText,
+  loadWidgetScreenshot,
+  resetAppLibraryScreenshot,
   resetHomeScreenshot,
+  resetWidgetScreenshot,
   saveAcClearsLockBadges,
   saveActivePhotoFolderId,
+  saveAppLibraryScreenshot,
   saveCalibration,
   saveCalculatorSettings,
   saveFolderTitle,
@@ -59,6 +66,7 @@ import {
   saveSearchLog,
   saveSearchSettings,
   saveTimestampHeaderText,
+  saveWidgetScreenshot,
 } from './utils/storage';
 
 export default function App() {
@@ -95,6 +103,11 @@ export default function App() {
   const [screenshotUrl, setScreenshotUrl] = useState<string>(
     DEFAULT_SCREENSHOT_PATH,
   );
+  const [widgetScreenshotUrl, setWidgetScreenshotUrl] = useState<string>(
+    DEFAULT_WIDGET_SCREENSHOT_PATH,
+  );
+  const [appLibraryScreenshotUrl, setAppLibraryScreenshotUrl] =
+    useState<string>(DEFAULT_APP_LIBRARY_SCREENSHOT_PATH);
   const [calibration, setCalibration] = useState<HotspotCalibration>(() =>
     loadCalibration(),
   );
@@ -300,6 +313,30 @@ export default function App() {
             img.decode().catch(() => {});
           }
         }
+        loadWidgetScreenshot().then((widgetUrl) => {
+          if (!active) return;
+          setWidgetScreenshotUrl(widgetUrl);
+          if (typeof Image !== 'undefined') {
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = widgetUrl;
+            if (typeof img.decode === 'function') {
+              img.decode().catch(() => {});
+            }
+          }
+        });
+        loadAppLibraryScreenshot().then((appLibUrl) => {
+          if (!active) return;
+          setAppLibraryScreenshotUrl(appLibUrl);
+          if (typeof Image !== 'undefined') {
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = appLibUrl;
+            if (typeof img.decode === 'function') {
+              img.decode().catch(() => {});
+            }
+          }
+        });
         loadPhotoFolders().then((folders) => {
           if (active) setPhotoFolders(folders);
         });
@@ -732,6 +769,26 @@ export default function App() {
     setScreenshotUrl(defaultUrl);
   };
 
+  const handleUploadAppLibraryScreenshot = async (dataUrl: string) => {
+    await saveAppLibraryScreenshot(dataUrl);
+    setAppLibraryScreenshotUrl(dataUrl);
+  };
+
+  const handleResetAppLibraryScreenshot = async () => {
+    const defaultUrl = await resetAppLibraryScreenshot();
+    setAppLibraryScreenshotUrl(defaultUrl);
+  };
+
+  const handleUploadWidgetScreenshot = async (dataUrl: string) => {
+    await saveWidgetScreenshot(dataUrl);
+    setWidgetScreenshotUrl(dataUrl);
+  };
+
+  const handleResetWidgetScreenshot = async () => {
+    const defaultUrl = await resetWidgetScreenshot();
+    setWidgetScreenshotUrl(defaultUrl);
+  };
+
   const handleUpdateCalibration = (cal: HotspotCalibration) => {
     setCalibration(cal);
     saveCalibration(cal);
@@ -807,6 +864,8 @@ export default function App() {
       {showHome && (
         <HomeScreen
           screenshotUrl={screenshotUrl}
+          widgetScreenshotUrl={widgetScreenshotUrl}
+          appLibraryScreenshotUrl={appLibraryScreenshotUrl}
           calibration={calibration}
           hotspots={hotspots}
           recordedPasscode={lockScreenSettings.recordedCode}
@@ -922,6 +981,8 @@ export default function App() {
           onClearSearchLog={handleClearSearchLog}
           onEnterMode={(targetMode) => transitionToMode(targetMode)}
           screenshotUrl={screenshotUrl}
+          widgetScreenshotUrl={widgetScreenshotUrl}
+          appLibraryScreenshotUrl={appLibraryScreenshotUrl}
           calibration={calibration}
           hotspots={hotspots}
           onUpdateHotspots={handleUpdateHotspots}
@@ -939,6 +1000,10 @@ export default function App() {
           onReorderNotes={handleReorderNotes}
           onUploadScreenshot={handleUploadScreenshot}
           onResetScreenshot={handleResetScreenshot}
+          onUploadWidgetScreenshot={handleUploadWidgetScreenshot}
+          onResetWidgetScreenshot={handleResetWidgetScreenshot}
+          onUploadAppLibraryScreenshot={handleUploadAppLibraryScreenshot}
+          onResetAppLibraryScreenshot={handleResetAppLibraryScreenshot}
           onUpdateCalibration={handleUpdateCalibration}
         />
       )}

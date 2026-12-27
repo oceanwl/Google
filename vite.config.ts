@@ -20,6 +20,8 @@ export default defineConfig(() => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'assets/aistudio/Screenshot_2026-12-25_at_9.45.46_AM_deb10cc4.png',
+          'assets/aistudio/IMG_3311_44c84ce7.PNG',
+          'assets/aistudio/IMG_3310_22b0ca12.PNG',
           'assets/aistudio/IMG_2991_9138ec36.JPG',
         ],
         manifest: {
