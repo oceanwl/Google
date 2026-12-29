@@ -522,7 +522,7 @@ export default function App() {
       exitTimerRef.current = window.setTimeout(() => {
         setExitingMode(null);
         exitTimerRef.current = null;
-      }, 884);
+      }, 816);
       return;
     }
 
@@ -540,7 +540,7 @@ export default function App() {
       exitTimerRef.current = window.setTimeout(() => {
         setExitingMode(null);
         exitTimerRef.current = null;
-      }, 338);
+      }, 312);
       return;
     }
 
@@ -558,7 +558,7 @@ export default function App() {
       homeFadeTimerRef.current = window.setTimeout(() => {
         setHomeFadingOut(false);
         homeFadeTimerRef.current = null;
-      }, 364);
+      }, 336);
     } else {
       setSkipEnterForApp(false);
       setHomeFadingOut(false);
