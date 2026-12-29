@@ -99,7 +99,7 @@
 }
 
 .animate-lock-fade-away {
-  animation: lockScreenFadeAway 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: lockScreenFadeAway 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: opacity, transform;
 }
 
@@ -115,7 +115,7 @@
 }
 
 .animate-app-enter {
-  animation: appLaunchSubtle 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: appLaunchSubtle 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: opacity, transform;
 }
 
@@ -131,7 +131,7 @@
 }
 
 .animate-app-exit {
-  animation: appDismissSubtle 260ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: appDismissSubtle 560ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   will-change: opacity, transform;
 }
 
@@ -145,7 +145,7 @@
 }
 
 .animate-home-fade-out {
-  animation: homeFadeOut 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: homeFadeOut 600ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   will-change: opacity;
 }
 
@@ -159,6 +159,6 @@
 }
 
 .animate-slide-in-left {
-  animation: slideInLeft 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: slideInLeft 560ms cubic-bezier(0.32, 0.72, 0, 1) both;
   will-change: transform;
 }

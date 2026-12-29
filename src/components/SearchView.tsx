@@ -541,6 +541,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   const handleReload = () => {
     setQuery('');
     setPendingIframeRedirect(null);
+    setHasSearched(false);
     inputRef.current?.blur();
   };
 
@@ -760,12 +761,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
             {query.length > 0 && (
               <button
                 type="button"
-                disabled={hasSearched}
                 onClick={() => {
                   setQuery('');
+                  setPendingIframeRedirect(null);
+                  setHasSearched(false);
                   inputRef.current?.focus();
                 }}
-                className="min-h-[44px] min-w-[36px] flex items-center justify-center text-[#70757a] hover:text-[#202124] disabled:opacity-35 disabled:pointer-events-none"
+                className="min-h-[44px] min-w-[36px] flex items-center justify-center text-[#70757a] hover:text-[#202124]"
                 aria-label="Clear search"
               >
                 <X className="w-[18px] h-[18px]" />
@@ -878,7 +880,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onReload={handleReload}
           onShare={() => void handleShare()}
           onOpenSettings={() => setDrawerOpen(true)}
-          disableBack={hasSearched}
         />
       )}
 
